@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_request_table.html" import request_table %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+{% if me.role == 'lead' %}
+  <section class="card">
+    <h2>Waiting for your approval ({{ to_approve|length }})</h2>
+    {{ request_table(to_approve) }}
+  </section>
+{% endif %}
+
+{% if me.role in ('engineer', 'lead') %}
+  <p><a class="btn primary" href="{{ url_for('new_request') }}">+ New Transmittal</a></p>
+{% endif %}
+
+<section class="card">
+  <h2>{% if me.role == 'engineer' %}My transmittals{% else %}Recent transmittals{% endif %}</h2>
+  {{ request_table(recent, show_engineer=me.role != 'engineer') }}
+  <p><a href="{{ url_for('register') }}">Open full register</a></p>
+</section>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Transmittal Register{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Transmittal Register</h2>
+  <form method="get" class="filters">
+    <input name="q" value="{{ args.get('q', '') }}" placeholder="Search TR no, project, party, email, drawing no">
+    {% if me.role != 'engineer' %}
+    <select name="region"><option value="">All regions</option>
+      {% for r in regions %}<option {% if args.get('region') == r %}selected{% endif %}>{{ r }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <select name="status"><option value="">All status</option>
+      {% for st in ['pending', 'sent', 'rejected', 'failed', 'withdrawn'] %}
+        <option {% if args.get('status') == st %}selected{% endif %}>{{ st }}</option>{% endfor %}
+    </select>
+    <label class="inline">From <input type="date" name="from" value="{{ args.get('from', '') }}"></label>
+    <label class="inline">To <input type="date" name="to" value="{{ args.get('to', '') }}"></label>
+    <button class="btn">Filter</button>
+    <a class="btn" href="{{ url_for('register_csv', **args) }}">Export to Excel (CSV)</a>
+  </form>
+
+  <table class="grid small">
+    <thead><tr><th>TR No</th><th>Region</th><th>Project</th><th>External Party</th><th>Drawings</th>
+      <th>Prepared By</th><th>Approved By</th><th>Submitted</th><th>Sent</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><a href="{{ url_for('view_request', req_id=r.id) }}">{{ r.tr_no }}</a></td>
+        <td>{{ r.region }}</td><td>{{ r.project }}</td><td>{{ r.party_name }}</td>
+        <td>{{ r.drawing_list }}</td><td>{{ r.engineer_name }}</td><td>{{ r.lead_name or '' }}</td>
+        <td>{{ r.created_at[:10] }}</td><td>{{ (r.sent_at or '')[:10] }}</td>
+        <td><span class="status {{ r.status }}">{{ r.status }}</span></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="10" class="muted">No transmittals found.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted">{{ rows|length }} records</p>
+</div>
+{% endblock %}

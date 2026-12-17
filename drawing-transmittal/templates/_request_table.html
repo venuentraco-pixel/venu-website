@@ -1,0 +1,22 @@
+{% macro request_table(rows, show_engineer=True) %}
+<table class="grid">
+  <thead><tr><th>TR No</th><th>Project</th><th>External Party</th><th>Drawings</th>
+    {% if show_engineer %}<th>Prepared By</th>{% endif %}<th>Region</th><th>Submitted</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td><a href="{{ url_for('view_request', req_id=r.id) }}">{{ r.tr_no }}</a></td>
+      <td>{{ r.project }}</td>
+      <td>{{ r.party_name }}</td>
+      <td class="c">{{ r.n_drawings }}</td>
+      {% if show_engineer %}<td>{{ r.engineer_name }}</td>{% endif %}
+      <td>{{ r.region }}</td>
+      <td>{{ r.created_at[:16] }}</td>
+      <td><span class="status {{ r.status }}">{{ r.status }}</span></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="8" class="muted">Nothing here.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}

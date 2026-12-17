@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}{{ req.tr_no }}{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="head-row">
+    <h2>{{ req.tr_no }} <span class="status {{ req.status }}">{{ req.status }}</span></h2>
+    <div>
+      {% if req.created_by == me.id and req.status in ('pending', 'failed') %}
+        <form method="post" action="{{ url_for('withdraw_request', req_id=req.id) }}" class="inline"
+              onsubmit="return confirm('Withdraw this transmittal?')">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn">Withdraw</button>
+        </form>
+      {% endif %}
+      {% if req.created_by == me.id and req.status in ('rejected', 'withdrawn', 'sent') %}
+        <a class="btn" href="{{ url_for('new_request', copy=req.id) }}">Copy to new transmittal</a>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if req.status == 'rejected' %}
+    <div class="flash error"><b>Returned by {{ req.lead_name }}:</b> {{ req.lead_remarks }}</div>
+  {% elif req.status == 'failed' %}
+    <div class="flash error"><b>Sending failed:</b> {{ req.error }}</div>
+  {% elif req.status == 'sent' %}
+    <div class="flash ok">Sent by {{ req.lead_name }} on {{ req.sent_at }}.
+      {% if req.lead_remarks %}Remarks: {{ req.lead_remarks }}{% endif %}</div>
+  {% endif %}
+
+  <table class="info">
+    <tr><th>Project</th><td>{{ req.project }}</td><th>Region</th><td>{{ req.region }}</td></tr>
+    <tr><th>External party</th><td>{{ req.party_name }}</td><th>Prepared by</th><td>{{ req.engineer_name }} ({{ req.engineer_email }})</td></tr>
+    <tr><th>Purpose</th><td>{{ req.purpose }}</td><th>Submitted</th><td>{{ req.created_at }}</td></tr>
+  </table>
+
+  <h3>Drawings ({{ drawings|length }})</h3>
+  <table class="grid">
+    <thead><tr><th>Sl</th><th>Drawing No</th><th>Rev</th><th>Title</th><th>Earlier issues of this drawing</th></tr></thead>
+    <tbody>
+    {% for d in drawings %}
+      <tr>
+        <td class="c">{{ loop.index }}</td><td>{{ d.drawing_no }}</td><td class="c"><b>{{ d.revision }}</b></td><td>{{ d.title }}</td>
+        <td class="small">
+          {% for p in previous[d.id] %}
+            {% set same = p.revision == d.revision %}
+            <div {% if same %}class="warn"{% endif %}>Rev {{ p.revision }} to {{ p.party_name }} on {{ (p.sent_at or '')[:10] }}
+              (<a href="{{ url_for('view_request', req_id=p.id) }}">{{ p.tr_no }}</a>){% if same %} - SAME REVISION SENT BEFORE{% endif %}</div>
+          {% else %}<span class="muted">First issue</span>{% endfor %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <h3>Attachments ({{ attachments|length }}, {{ '%.1f'|format(attachments|sum(attribute='size') / 1048576) }} MB)</h3>
+  <ul class="files">
+    {% for a in attachments %}
+      <li><a href="{{ url_for('download_attachment', att_id=a.id) }}">{{ a.orig_name }}</a>
+        <span class="muted">{{ '%.2f'|format(a.size / 1048576) }} MB</span></li>
+    {% endfor %}
+  </ul>
+
+  {% if can_approve %}
+    <h3>Check and send</h3>
+    <form method="post" action="{{ url_for('approve_request', req_id=req.id) }}" class="approve">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <p class="muted">Mail will go from <b>{{ me.email }}</b>.
+        {% if settings.cc_engineer == '1' %}{{ req.engineer_name }} will be in CC.{% endif %}
+        {% if settings.bcc_sender == '1' %}A copy comes to your inbox.{% endif %}
+        You may correct the details below before sending.</p>
+      <label>To <input name="to_emails" value="{{ req.to_emails }}" required></label>
+      <label>CC <input name="cc_emails" value="{{ req.cc_emails or '' }}"></label>
+      <label>Subject <input name="subject" value="{{ req.subject }}" required>
+        <small class="muted">" [{{ req.tr_no }}]" is added at the end.</small></label>
+      <label>Message <textarea name="message" rows="7" required>{{ req.message }}</textarea></label>
+      <label>Remarks for record (optional) <input name="remarks"></label>
+      <div class="row">
+        <label>Your mail password
+          <input name="mail_password" type="password" autocomplete="off"
+                 placeholder="{% if has_saved_pw %}Saved - leave blank{% else %}Required{% endif %}"></label>
+        {% if not has_saved_pw %}
+          <label class="check"><input type="checkbox" name="remember" value="1"> Remember (stored encrypted)</label>
+        {% endif %}
+      </div>
+      <label class="check"><input type="checkbox" name="checked" value="1" required>
+        I have checked the drawings, revisions, attachments and recipient emails.</label>
+      <button class="btn primary">Approve and Send</button>
+    </form>
+
+    <h3>Return to engineer</h3>
+    <form method="post" action="{{ url_for('reject_request', req_id=req.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Reason / corrections needed <textarea name="remarks" rows="3" required></textarea></label>
+      <button class="btn danger">Reject</button>
+    </form>
+  {% else %}
+    <h3>Email</h3>
+    <table class="info">
+      <tr><th>To</th><td>{{ req.to_emails }}</td></tr>
+      <tr><th>CC</th><td>{{ req.cc_emails or '-' }}</td></tr>
+      <tr><th>Subject</th><td>{{ req.subject }}</td></tr>
+      <tr><th>Message</th><td class="pre">{{ req.message }}</td></tr>
+    </table>
+  {% endif %}
+
+  <h3>History</h3>
+  <table class="grid small">
+    <thead><tr><th>Time</th><th>By</th><th>Action</th><th>Details</th></tr></thead>
+    <tbody>
+    {% for h in history %}
+      <tr><td>{{ h.ts }}</td><td>{{ h.full_name or '' }}</td><td>{{ h.action }}</td><td>{{ h.details or '' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

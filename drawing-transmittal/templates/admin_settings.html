@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Settings</h2>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <fieldset><legend>General</legend>
+      <label>Company name (shown in mail signature) <input name="company_name" value="{{ s.company_name }}"></label>
+      <label>Regions (comma separated) <input name="regions" value="{{ s.regions }}"></label>
+      <label>Purpose options (comma separated) <input name="purposes" value="{{ s.purposes }}"></label>
+    </fieldset>
+
+    <fieldset><legend>Mail server (SMTP) - get these from your mail server vendor / IT</legend>
+      <div class="row">
+        <label>SMTP server <input name="smtp_host" value="{{ s.smtp_host }}" placeholder="mail.yourcompany.com"></label>
+        <label>Port <input name="smtp_port" value="{{ s.smtp_port }}" style="width:90px"></label>
+        <label>Security
+          <select name="smtp_security">
+            <option value="starttls" {% if s.smtp_security == 'starttls' %}selected{% endif %}>STARTTLS (usually port 587)</option>
+            <option value="ssl" {% if s.smtp_security == 'ssl' %}selected{% endif %}>SSL/TLS (usually port 465)</option>
+            <option value="none" {% if s.smtp_security == 'none' %}selected{% endif %}>None (port 25, inside LAN only)</option>
+          </select>
+        </label>
+        <label>Login name format
+          <select name="smtp_login_format">
+            <option value="email" {% if s.smtp_login_format == 'email' %}selected{% endif %}>Full email (name@company.com)</option>
+            <option value="localpart" {% if s.smtp_login_format == 'localpart' %}selected{% endif %}>Only name part (name)</option>
+          </select>
+        </label>
+      </div>
+      <label class="check"><input type="checkbox" name="smtp_auth" value="1" {% if s.smtp_auth == '1' %}checked{% endif %}> Server needs login (normal)</label>
+      <label class="check"><input type="checkbox" name="smtp_verify_cert" value="1" {% if s.smtp_verify_cert == '1' %}checked{% endif %}>
+        Verify server certificate (untick only if the in-house server uses a self-signed certificate)</label>
+    </fieldset>
+
+    <fieldset><legend>Copy in lead's Sent folder (optional, IMAP)</legend>
+      <p class="muted">Mail sent by this app does not appear automatically in the lead's Sent folder.
+        Fill IMAP details to save a copy there. Leave server blank to skip.</p>
+      <div class="row">
+        <label>IMAP server <input name="imap_host" value="{{ s.imap_host }}"></label>
+        <label>Port <input name="imap_port" value="{{ s.imap_port }}" style="width:90px"></label>
+        <label>Sent folder name <input name="imap_sent_folder" value="{{ s.imap_sent_folder }}"></label>
+      </div>
+    </fieldset>
+
+    <fieldset><legend>Mail rules</legend>
+      <label class="check"><input type="checkbox" name="cc_engineer" value="1" {% if s.cc_engineer == '1' %}checked{% endif %}> CC the engineer who prepared it</label>
+      <label class="check"><input type="checkbox" name="bcc_sender" value="1" {% if s.bcc_sender == '1' %}checked{% endif %}> BCC a copy to the lead's own inbox</label>
+      <label>Always CC (e.g. Head of Design, comma separated) <input name="always_cc" value="{{ s.always_cc }}"></label>
+      <label>Mail footer / disclaimer <textarea name="mail_footer" rows="2">{{ s.mail_footer }}</textarea></label>
+    </fieldset>
+
+    <fieldset><legend>Attachments</legend>
+      <label>Allowed file types (comma separated). Keep native 3D files (ipt, iam, step) out unless really needed.
+        <input name="allowed_ext" value="{{ s.allowed_ext }}"></label>
+      <div class="row">
+        <label>Max total size per mail (MB) <input name="max_total_mb" value="{{ s.max_total_mb }}" style="width:90px"></label>
+        <label>Max files per mail <input name="max_files" value="{{ s.max_files }}" style="width:90px"></label>
+      </div>
+      <p class="muted">Most mail servers reject mails above 20 to 25 MB. Ask your vendor for the limit.</p>
+    </fieldset>
+
+    <button class="btn primary">Save settings</button>
+  </form>
+</div>
+{% endblock %}

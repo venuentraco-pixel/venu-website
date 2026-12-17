@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="head-row"><h2>Users</h2><a class="btn primary" href="{{ url_for('admin_user_form') }}">+ Add user</a></div>
+  <p class="muted">Each region needs one active <b>lead</b>. Engineers see only their own transmittals.
+    Leads see and approve everything from their region.</p>
+  <table class="grid">
+    <thead><tr><th>Username</th><th>Name</th><th>Email</th><th>Role</th><th>Region</th><th>Mail pw saved</th><th>Active</th><th></th></tr></thead>
+    <tbody>
+    {% for u in users %}
+      <tr {% if not u.active %}class="inactive"{% endif %}>
+        <td>{{ u.username }}</td><td>{{ u.full_name }}</td><td>{{ u.email }}</td><td>{{ u.role }}</td>
+        <td>{{ u.region or '-' }}</td><td class="c">{% if u.role == 'lead' %}{{ 'Yes' if u.smtp_password_enc else 'No' }}{% endif %}</td>
+        <td class="c">{{ 'Yes' if u.active else 'No' }}</td>
+        <td><a href="{{ url_for('admin_user_form', user_id=u.id) }}">Edit</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

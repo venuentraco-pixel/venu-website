@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Add' if is_new else 'Edit' }} User{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h2>{{ 'Add' if is_new else 'Edit' }} User</h2>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Username (for login) <input name="username" required value="{{ user.username or '' }}"></label>
+    <label>Full name <input name="full_name" required value="{{ user.full_name or '' }}"></label>
+    <label>Designation (shown in mail signature for leads) <input name="designation" value="{{ user.designation or '' }}"></label>
+    <label>Official email <input name="email" type="email" required value="{{ user.email or '' }}"></label>
+    <label>Role
+      <select name="role" required>
+        {% for r in ['engineer', 'lead', 'admin'] %}<option {% if user.role == r %}selected{% endif %}>{{ r }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Region
+      <select name="region">
+        <option value="">-- none (admin only) --</option>
+        {% for r in regions %}<option {% if user.region == r %}selected{% endif %}>{{ r }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>{% if is_new %}Password (min 8){% else %}New password (leave blank to keep){% endif %}
+      <input name="password" type="password" autocomplete="new-password" {% if is_new %}required{% endif %}></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {% if user.active in (1, '1') %}checked{% endif %}> Active</label>
+    <button class="btn primary">Save</button>
+    <a href="{{ url_for('admin_users') }}">Cancel</a>
+  </form>
+  <p class="muted">When a person leaves, untick Active. Do not delete users, so the register history stays correct.</p>
+</div>
+{% endblock %}

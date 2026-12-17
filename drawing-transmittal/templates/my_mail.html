@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}My Mail Login{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h2>My Mail Login</h2>
+  <p>Approved transmittals are sent from your own mailbox <b>{{ me.email }}</b>
+     through the mail server <b>{{ settings.smtp_host or '(not set by admin yet)' }}</b>.
+     Login name used: <b>{{ username }}</b>.</p>
+  <p>You can save your mail password here (stored encrypted), or leave it unsaved and type it each time you approve.</p>
+  <p>Status: {% if me.smtp_password_enc %}<b class="okc">Password saved</b>{% else %}<b>Not saved</b>{% endif %}</p>
+
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Mail password <input name="mail_password" type="password" autocomplete="off"></label>
+    <button class="btn" name="action" value="test">Test login only</button>
+    <button class="btn primary" name="action" value="save">Test and save</button>
+  </form>
+  {% if me.smtp_password_enc %}
+  <form method="post" style="margin-top:12px">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn danger" name="action" value="clear">Remove saved password</button>
+  </form>
+  {% endif %}
+  <p class="muted">If you change your mail password on the server, update it here also.</p>
+</div>
+{% endblock %}

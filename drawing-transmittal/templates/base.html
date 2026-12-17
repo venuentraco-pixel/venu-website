@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Drawing Transmittal{% endblock %}{% if company_name %} | {{ company_name }}{% endif %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><a href="{{ url_for('dashboard') }}">Drawing Transmittal</a>
+    {% if company_name %}<span class="company">{{ company_name }}</span>{% endif %}</div>
+  {% if me %}
+  <nav>
+    <a href="{{ url_for('dashboard') }}">Dashboard{% if pending_count %} <span class="badge">{{ pending_count }}</span>{% endif %}</a>
+    {% if me.role in ('engineer', 'lead') %}<a href="{{ url_for('new_request') }}">New Transmittal</a>{% endif %}
+    <a href="{{ url_for('register') }}">Register</a>
+    {% if me.role == 'lead' %}<a href="{{ url_for('my_mail') }}">My Mail Login</a>{% endif %}
+    {% if me.role == 'admin' %}
+      <a href="{{ url_for('admin_users') }}">Users</a>
+      <a href="{{ url_for('admin_settings') }}">Settings</a>
+      <a href="{{ url_for('admin_audit') }}">Audit Log</a>
+    {% endif %}
+  </nav>
+  <div class="who">
+    {{ me.full_name }} <small>({{ me.role }}{% if me.region %}, {{ me.region }}{% endif %})</small>
+    <a href="{{ url_for('change_password') }}">Password</a>
+    <form method="post" action="{{ url_for('logout') }}" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="link">Logout</button>
+    </form>
+  </div>
+  {% endif %}
+</header>
+<main>
+  {% with msgs = get_flashed_messages(with_categories=true) %}
+    {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

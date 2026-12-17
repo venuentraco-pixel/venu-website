@@ -1,0 +1,6 @@
+# Live data: database, uploaded drawings and secret keys. Never commit these.
+data/
+__pycache__/
+*.pyc
+venv/
+.venv/

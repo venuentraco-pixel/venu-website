@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}New Transmittal{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>New Drawing Transmittal</h2>
+  <p class="muted">Fill the details and attach the drawings. This goes to your regional lead
+    ({{ me.region }}) for checking. The lead sends the final mail from their own email ID.</p>
+
+  <form method="post" enctype="multipart/form-data" id="trform">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <fieldset>
+      <legend>1. Project and external party</legend>
+      <div class="row">
+        <label>Project name / Job no * <input name="project" required value="{{ form.get('project', '') }}"></label>
+        <label>External party (company) * <input name="party_name" required value="{{ form.get('party_name', '') }}"
+               placeholder="e.g. ABC Consultants"></label>
+        <label>Purpose *
+          <select name="purpose" required>
+            <option value="">-- select --</option>
+            {% for p in settings.purposes.split(',') if p.strip() %}
+              <option {% if form.get('purpose') == p.strip() %}selected{% endif %}>{{ p.strip() }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>2. Drawing list</legend>
+      <table class="grid" id="dwgtable">
+        <thead><tr><th>Drawing No *</th><th style="width:90px">Rev *</th><th>Title</th><th></th></tr></thead>
+        <tbody>
+        {% for no, rev, title in drawings %}
+          <tr>
+            <td><input name="dwg_no" value="{{ no }}"></td>
+            <td><input name="dwg_rev" value="{{ rev }}"></td>
+            <td><input name="dwg_title" value="{{ title or '' }}"></td>
+            <td><button type="button" class="link" onclick="delRow(this)">Remove</button></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <button type="button" class="btn" onclick="addRow()">+ Add drawing</button>
+    </fieldset>
+
+    <fieldset>
+      <legend>3. Attachments</legend>
+      <input type="file" name="files" multiple required accept="{% for e in allowed %}.{{ e }}{% if not loop.last %},{% endif %}{% endfor %}">
+      <p class="muted">Allowed: {{ allowed|join(', ') }}. Total limit {{ settings.max_total_mb }} MB,
+        maximum {{ settings.max_files }} files. Check that file names match the drawing numbers.</p>
+    </fieldset>
+
+    <fieldset>
+      <legend>4. Email</legend>
+      <label>To (external party emails, separate with comma) *
+        <input name="to_emails" required value="{{ form.get('to_emails', '') }}" placeholder="name@client.com, other@client.com"></label>
+      <label>CC (optional)
+        <input name="cc_emails" value="{{ form.get('cc_emails', '') }}"></label>
+      <label>Subject *
+        <input name="subject" required value="{{ form.get('subject', '') }}" placeholder="Busduct drawings for approval - Project XYZ"></label>
+      <label>Message *
+        <textarea name="message" rows="7" required>{{ form.get('message') or 'Dear Sir/Madam,
+
+Please find attached the following drawings for your review.
+
+Kindly go through and send your comments/approval at the earliest.' }}</textarea></label>
+      <p class="muted">The transmittal number, drawing table and the lead's signature are added automatically.</p>
+    </fieldset>
+
+    <button class="btn primary">Submit for approval</button>
+  </form>
+</div>
+
+<script>
+function addRow() {
+  const tb = document.querySelector('#dwgtable tbody');
+  const tr = tb.rows[0].cloneNode(true);
+  tr.querySelectorAll('input').forEach(i => i.value = '');
+  tb.appendChild(tr);
+  tr.querySelector('input').focus();
+}
+function delRow(btn) {
+  const tb = document.querySelector('#dwgtable tbody');
+  if (tb.rows.length > 1) btn.closest('tr').remove();
+  else btn.closest('tr').querySelectorAll('input').forEach(i => i.value = '');
+}
+</script>
+{% endblock %}
