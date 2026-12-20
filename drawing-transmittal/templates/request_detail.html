@@ -52,7 +52,14 @@
     </tbody>
   </table>
 
-  <h3>Attachments ({{ attachments|length }}, {{ '%.1f'|format(attachments|sum(attribute='size') / 1048576) }} MB)</h3>
+  <h3>Attachments ({{ attachments|length }}, {{ '%.1f'|format(attachments|sum(attribute='size') / 1048576) }} MB)
+    {% if req.delivery == 'link' %}<span class="status pending">sent as NAS download link</span>{% endif %}</h3>
+  {% if req.share_url %}
+    <p>Download link: <a href="{{ req.share_url }}" target="_blank" rel="noopener">{{ req.share_url }}</a>
+      (valid till {{ req.share_expires }})</p>
+  {% elif req.delivery == 'link' %}
+    <p class="muted">Files are too large for email. On approval they are uploaded to the NAS and the mail carries a download link.</p>
+  {% endif %}
   <ul class="files">
     {% for a in attachments %}
       <li><a href="{{ url_for('download_attachment', att_id=a.id) }}">{{ a.orig_name }}</a>
@@ -66,7 +73,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <p class="muted">Mail will go from <b>{{ me.email }}</b>.
         {% if settings.cc_engineer == '1' %}{{ req.engineer_name }} will be in CC.{% endif %}
-        {% if settings.bcc_sender == '1' %}A copy comes to your inbox.{% endif %}
+        {% if google %}A copy is saved in your Gmail Sent folder.{% elif settings.bcc_sender == '1' %}A copy comes to your inbox.{% endif %}
         You may correct the details below before sending.</p>
       <label>To <input name="to_emails" value="{{ req.to_emails }}" required></label>
       <label>CC <input name="cc_emails" value="{{ req.cc_emails or '' }}"></label>
@@ -75,7 +82,8 @@
       <label>Message <textarea name="message" rows="7" required>{{ req.message }}</textarea></label>
       <label>Remarks for record (optional) <input name="remarks"></label>
       <div class="row">
-        <label>Your mail password
+        <label>{% if google %}Your Google app password
+          (<a href="{{ url_for('my_mail') }}">how to get it</a>){% else %}Your mail password{% endif %}
           <input name="mail_password" type="password" autocomplete="off"
                  placeholder="{% if has_saved_pw %}Saved - leave blank{% else %}Required{% endif %}"></label>
         {% if not has_saved_pw %}

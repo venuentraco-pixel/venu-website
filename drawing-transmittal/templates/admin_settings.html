@@ -12,7 +12,10 @@
       <label>Purpose options (comma separated) <input name="purposes" value="{{ s.purposes }}"></label>
     </fieldset>
 
-    <fieldset><legend>Mail server (SMTP) - get these from your mail server vendor / IT</legend>
+    <fieldset><legend>Mail server (SMTP)</legend>
+      <p><button type="button" class="btn" onclick="fillGoogle()">Fill Google Workspace values</button>
+        <span class="muted">smtp.gmail.com, port 587, STARTTLS, full email login, 18 MB, 100 recipients.
+        Each lead then logs in with their own Google app password.</span></p>
       <div class="row">
         <label>SMTP server <input name="smtp_host" value="{{ s.smtp_host }}" placeholder="mail.yourcompany.com"></label>
         <label>Port <input name="smtp_port" value="{{ s.smtp_port }}" style="width:90px"></label>
@@ -36,8 +39,8 @@
     </fieldset>
 
     <fieldset><legend>Copy in lead's Sent folder (optional, IMAP)</legend>
-      <p class="muted">Mail sent by this app does not appear automatically in the lead's Sent folder.
-        Fill IMAP details to save a copy there. Leave server blank to skip.</p>
+      <p class="muted"><b>Google Workspace: keep this blank.</b> Gmail saves mail sent through smtp.gmail.com
+        in the lead's Sent folder by itself. For other mail servers, fill IMAP details to save a copy there.</p>
       <div class="row">
         <label>IMAP server <input name="imap_host" value="{{ s.imap_host }}"></label>
         <label>Port <input name="imap_port" value="{{ s.imap_port }}" style="width:90px"></label>
@@ -47,7 +50,8 @@
 
     <fieldset><legend>Mail rules</legend>
       <label class="check"><input type="checkbox" name="cc_engineer" value="1" {% if s.cc_engineer == '1' %}checked{% endif %}> CC the engineer who prepared it</label>
-      <label class="check"><input type="checkbox" name="bcc_sender" value="1" {% if s.bcc_sender == '1' %}checked{% endif %}> BCC a copy to the lead's own inbox</label>
+      <label class="check"><input type="checkbox" name="bcc_sender" value="1" {% if s.bcc_sender == '1' %}checked{% endif %}> BCC a copy to the lead's own inbox
+        <span class="muted">(not needed for Google Workspace; it only makes a duplicate)</span></label>
       <label>Always CC (e.g. Head of Design, comma separated) <input name="always_cc" value="{{ s.always_cc }}"></label>
       <label>Mail footer / disclaimer <textarea name="mail_footer" rows="2">{{ s.mail_footer }}</textarea></label>
     </fieldset>
@@ -58,11 +62,50 @@
       <div class="row">
         <label>Max total size per mail (MB) <input name="max_total_mb" value="{{ s.max_total_mb }}" style="width:90px"></label>
         <label>Max files per mail <input name="max_files" value="{{ s.max_files }}" style="width:90px"></label>
+        <label>Max recipients per mail <input name="max_recipients" value="{{ s.max_recipients }}" style="width:90px"></label>
       </div>
-      <p class="muted">Most mail servers reject mails above 20 to 25 MB. Ask your vendor for the limit.</p>
+      <p class="muted">Google Workspace accepts 25 MB per mail, but attachments grow about 33% when encoded for email.
+        So keep the attachment limit at 18 MB. Larger sets: split into two transmittals or share a Drive link.</p>
+    </fieldset>
+
+    <fieldset><legend>Large files: Synology NAS download link</legend>
+      <p class="muted">When the total size is above the email limit above, the files are uploaded to the NAS at the time of
+        approval, and the mail carries a download link (with expiry) instead of attachments.
+        Use a separate NAS account that can access only the transmittal folder, with 2-step verification OFF.</p>
+      <label class="check"><input type="checkbox" name="nas_enabled" value="1" {% if s.nas_enabled == '1' %}checked{% endif %}>
+        Send large transmittals as a NAS download link</label>
+      <div class="row">
+        <label>NAS address used by this app <input name="nas_url" value="{{ s.nas_url }}" placeholder="https://192.168.1.10:5001"></label>
+        <label>NAS username <input name="nas_user" value="{{ s.nas_user }}" autocomplete="off"></label>
+        <label>NAS password {% if s.nas_password_enc %}<small class="muted">(saved; leave blank to keep)</small>{% endif %}
+          <input name="nas_password" type="password" autocomplete="new-password"></label>
+      </div>
+      <div class="row">
+        <label>Folder on NAS <input name="nas_folder" value="{{ s.nas_folder }}"></label>
+        <label>Link valid for (days) <input name="nas_link_days" value="{{ s.nas_link_days }}" style="width:90px"></label>
+        <label>Max size by link (MB) <input name="nas_max_mb" value="{{ s.nas_max_mb }}" style="width:90px"></label>
+        <label>Link password (optional) <input name="nas_link_password" value="{{ s.nas_link_password }}" autocomplete="off"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="nas_verify_cert" value="1" {% if s.nas_verify_cert == '1' %}checked{% endif %}>
+        Verify NAS certificate (untick only if the NAS uses its default self-signed certificate)</label>
+      <p class="muted">The link in the mail uses the external address set in DSM (Control Panel &gt; External Access &gt; Advanced).
+        Open one link from a mobile phone on 4G (not office Wi-Fi) to confirm outside people can download.
+        If you set a link password, the external party needs it: tell them by phone, not in the same mail.</p>
     </fieldset>
 
     <button class="btn primary">Save settings</button>
+    <button class="btn" name="action" value="test_nas">Save and test NAS login</button>
   </form>
+  <script>
+  function fillGoogle() {
+    const set = (n, v) => { const el = document.querySelector('[name=' + n + ']'); el.value = v; };
+    set('smtp_host', 'smtp.gmail.com'); set('smtp_port', '587'); set('smtp_security', 'starttls');
+    set('smtp_login_format', 'email'); set('imap_host', ''); set('max_total_mb', '18'); set('max_recipients', '100');
+    document.querySelector('[name=smtp_auth]').checked = true;
+    document.querySelector('[name=smtp_verify_cert]').checked = true;
+    document.querySelector('[name=bcc_sender]').checked = false;
+    alert('Google Workspace values filled. Click Save settings.');
+  }
+  </script>
 </div>
 {% endblock %}

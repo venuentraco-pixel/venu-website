@@ -14,6 +14,7 @@ import io
 import os
 import re
 import secrets
+import smtplib
 import sqlite3
 import sys
 import time
@@ -26,6 +27,7 @@ from flask import (Flask, abort, flash, g, redirect, render_template, request,
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import mailer
+import nas
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("TRANSMITTAL_DATA_DIR", os.path.join(BASE_DIR, "data"))
@@ -36,7 +38,7 @@ DEFAULT_SETTINGS = {
     "company_name": "",
     "regions": "Kerala,West Bengal,Nashik",
     "purposes": "For Approval,For Information,For Construction,For Fabrication,As Built,For Comments",
-    "smtp_host": "",
+    "smtp_host": "smtp.gmail.com",
     "smtp_port": "587",
     "smtp_security": "starttls",      # starttls | ssl | none
     "smtp_auth": "1",
@@ -46,13 +48,25 @@ DEFAULT_SETTINGS = {
     "imap_port": "993",
     "imap_sent_folder": "Sent",
     "cc_engineer": "1",
-    "bcc_sender": "1",
+    "bcc_sender": "0",              # Gmail saves to Sent folder by itself
     "always_cc": "",
     "mail_footer": "This email and its attachments are confidential and intended only for the addressee.",
     "allowed_ext": "pdf,dwg,dxf,dwf,zip,xlsx,xls,docx,doc,jpg,jpeg,png",
-    "max_total_mb": "20",
+    "max_total_mb": "18",           # Google limit is 25 MB after encoding (+33%)
     "max_files": "20",
+    "max_recipients": "100",        # Google SMTP limit per message
+    # Large files: upload to Synology NAS and send a download link instead of attachments
+    "nas_enabled": "0",
+    "nas_url": "",                  # address the app uses to reach the NAS, e.g. https://192.168.1.10:5001
+    "nas_user": "",
+    "nas_password_enc": "",         # encrypted; edited separately, never shown
+    "nas_folder": "/Transmittals",
+    "nas_link_days": "30",
+    "nas_link_password": "",
+    "nas_verify_cert": "1",
+    "nas_max_mb": "500",
 }
+SECRET_SETTINGS = ("nas_password_enc",)
 
 EMAIL_RE = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
 
@@ -81,7 +95,7 @@ def create_app():
     app = Flask(__name__)
     app.config.update(
         SECRET_KEY=_load_or_create_secret("flask_secret.key", lambda: secrets.token_hex(32).encode()),
-        MAX_CONTENT_LENGTH=200 * 1024 * 1024,      # hard upper limit; real limit is in settings
+        MAX_CONTENT_LENGTH=1024 * 1024 * 1024,     # hard upper limit 1 GB; real limits are in settings
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         PERMANENT_SESSION_LIFETIME=timedelta(hours=10),
@@ -118,6 +132,11 @@ def init_db():
         db.executescript(f.read())
     for k, v in DEFAULT_SETTINGS.items():
         db.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (k, v))
+    cols = {r[1] for r in db.execute("PRAGMA table_info(requests)")}
+    for col, decl in (("delivery", "TEXT NOT NULL DEFAULT 'attach'"), ("share_url", "TEXT"),
+                      ("share_expires", "TEXT")):
+        if col not in cols:
+            db.execute(f"ALTER TABLE requests ADD COLUMN {col} {decl}")
     db.commit()
     db.close()
 
@@ -345,7 +364,7 @@ def _validate_emails(text, field, required):
 def new_request():
     s = get_settings()
     allowed = [x.strip().lower().lstrip(".") for x in s["allowed_ext"].split(",") if x.strip()]
-    max_total = float(s["max_total_mb"] or 20) * 1024 * 1024
+    max_total = float(s["max_total_mb"] or 18) * 1024 * 1024
     max_files = int(s["max_files"] or 20)
     db = get_db()
 
@@ -361,6 +380,11 @@ def new_request():
         e1, to_list = _validate_emails(f.get("to_emails", ""), "To", True)
         e2, cc_list = _validate_emails(f.get("cc_emails", ""), "CC", False)
         errors += e1 + e2
+        auto_added = {g.user["email"].lower()} | {e.lower() for e in mailer.split_emails(s["always_cc"])}
+        total_rcpt = len({e.lower() for e in to_list + cc_list} | auto_added) + 1   # +1: the lead
+        if total_rcpt > int(s.get("max_recipients") or 100):
+            errors.append(f"Too many recipients ({total_rcpt} including automatic CC). The mail server allows "
+                          f"{s.get('max_recipients') or 100} per mail. Split into two transmittals.")
 
         drawings = []
         for no, rev, title in zip(f.getlist("dwg_no"), f.getlist("dwg_rev"), f.getlist("dwg_title")):
@@ -378,25 +402,43 @@ def new_request():
             errors.append("Attach at least one file.")
         if len(files) > max_files:
             errors.append(f"Maximum {max_files} files allowed in one transmittal.")
-        file_data, total = [], 0
+        file_data, total = [], 0     # (orig_name, stored_name, size, sha256)
         for fl in files:
             name = os.path.basename(fl.filename.replace("\\", "/"))
             ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
             if ext not in allowed:
                 errors.append(f"File type '.{ext}' is not allowed ({name}). Allowed: {', '.join(allowed)}")
                 continue
-            data = fl.read()
-            total += len(data)
-            file_data.append((name, data))
+            stored = uuid.uuid4().hex + ".bin"
+            h, size = hashlib.sha256(), 0
+            with open(os.path.join(UPLOAD_DIR, stored), "wb") as out:      # save in chunks, not in memory
+                for chunk in iter(lambda: fl.stream.read(1024 * 1024), b""):
+                    h.update(chunk); size += len(chunk); out.write(chunk)
+            total += size
+            file_data.append((name, stored, size, h.hexdigest()))
+        delivery = "attach"
+        nas_on = s["nas_enabled"] == "1"
         if total > max_total:
-            errors.append(f"Total attachment size is {total/1048576:.1f} MB. Limit is {s['max_total_mb']} MB. "
-                          "Split into two transmittals or compress the files.")
+            nas_max = float(s["nas_max_mb"] or 500) * 1024 * 1024
+            if nas_on and total <= nas_max:
+                delivery = "link"
+            elif nas_on:
+                errors.append(f"Total size is {total/1048576:.1f} MB. Even the NAS link limit is "
+                              f"{s['nas_max_mb']} MB. Split into two transmittals.")
+            else:
+                errors.append(f"Total attachment size is {total/1048576:.1f} MB. Limit is {s['max_total_mb']} MB. "
+                              "Split into two transmittals or compress the files.")
 
         region = g.user["region"]
         if not region:
             errors.append("Your user account has no region. Ask the admin to set your region.")
 
         if errors:
+            for _n, stored, _sz, _h in file_data:      # discard the uploaded files
+                try:
+                    os.remove(os.path.join(UPLOAD_DIR, stored))
+                except OSError:
+                    pass
             for e in errors:
                 flash(e, "error")
             return render_template("new_request.html", form=f, drawings=drawings or [("", "", "")],
@@ -412,23 +454,24 @@ def new_request():
         tr_no = f"{prefix}{seq:04d}"
         cur = db.execute(
             """INSERT INTO requests(tr_no, region, created_by, project, party_name, purpose, to_emails, cc_emails,
-                                    subject, message, status, created_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?, 'pending', ?)""",
+                                    subject, message, status, created_at, delivery)
+               VALUES (?,?,?,?,?,?,?,?,?,?, 'pending', ?, ?)""",
             (tr_no, region, g.user["id"], project, party, purpose, ", ".join(to_list), ", ".join(cc_list),
-             subject, message, now()))
+             subject, message, now(), delivery))
         rid = cur.lastrowid
         for no, rev, title in drawings:
             db.execute("INSERT INTO drawings(request_id, drawing_no, revision, title) VALUES (?,?,?,?)",
                        (rid, no, rev, title))
-        for name, data in file_data:
-            stored = uuid.uuid4().hex + ".bin"
-            with open(os.path.join(UPLOAD_DIR, stored), "wb") as out:
-                out.write(data)
+        for name, stored, size, sha in file_data:
             db.execute("INSERT INTO attachments(request_id, orig_name, stored_name, size, sha256) VALUES (?,?,?,?,?)",
-                       (rid, name, stored, len(data), hashlib.sha256(data).hexdigest()))
+                       (rid, name, stored, size, sha))
         db.commit()
-        audit("submitted", rid, f"{len(drawings)} drawings, {len(file_data)} files, to {', '.join(to_list)}")
-        flash(f"Transmittal {tr_no} submitted to the {region} lead for approval.", "ok")
+        audit("submitted", rid, f"{len(drawings)} drawings, {len(file_data)} files ({total/1048576:.1f} MB, "
+                                f"{'NAS download link' if delivery == 'link' else 'email attachment'}), "
+                                f"to {', '.join(to_list)}")
+        flash(f"Transmittal {tr_no} submitted to the {region} lead for approval."
+              + (f" Files are {total/1048576:.1f} MB, so they will be sent as a NAS download link."
+                 if delivery == "link" else ""), "ok")
         return redirect(url_for("view_request", req_id=rid))
 
     # GET: optionally copy details from an earlier request (e.g. after rejection)
@@ -467,7 +510,7 @@ def view_request(req_id):
     has_saved_pw = bool(lead and lead["smtp_password_enc"])
     return render_template("request_detail.html", req=req, drawings=drawings, attachments=attachments,
                            history=history, previous=previous, can_approve=can_approve(req),
-                           has_saved_pw=has_saved_pw, settings=get_settings())
+                           has_saved_pw=has_saved_pw, settings=get_settings(), google=is_google(get_settings()))
 
 
 @app.route("/attachment/<int:att_id>")
@@ -480,6 +523,30 @@ def download_attachment(att_id):
     audit("downloaded attachment", att["request_id"], att["orig_name"])
     return send_file(os.path.join(UPLOAD_DIR, att["stored_name"]), as_attachment=True,
                      download_name=att["orig_name"])
+
+
+def is_google(settings):
+    host = settings.get("smtp_host", "").lower()
+    return host.endswith("gmail.com") or host.endswith("googlemail.com")
+
+
+def clean_mail_password(pw, settings):
+    """Google shows app passwords as 'abcd efgh ijkl mnop'. The spaces are not part of it."""
+    pw = pw or ""
+    return re.sub(r"\s+", "", pw) if is_google(settings) else pw
+
+
+def mail_error_text(exc, settings):
+    text = str(exc)
+    if isinstance(exc, smtplib.SMTPAuthenticationError):
+        if is_google(settings):
+            text += (" | Google did not accept the login. Use a 16-character APP PASSWORD, not your normal "
+                     "Google password. Create it at myaccount.google.com/apppasswords (2-Step Verification "
+                     "must be on). If that page says the setting is not available, the Google admin has to "
+                     "allow app passwords.")
+        else:
+            text += " | Check the mail login name and password."
+    return text
 
 
 def smtp_username_for(user, settings):
@@ -509,13 +576,14 @@ def approve_request(req_id):
     if f.get("checked") != "1":
         errors.append("Tick the confirmation box after checking drawings, revisions and recipients.")
 
-    password = f.get("mail_password", "")
+    typed_password = clean_mail_password(f.get("mail_password", ""), s)
+    password = typed_password
     if not password and g.user["smtp_password_enc"]:
         password = decrypt(g.user["smtp_password_enc"])
         if password is None:
             errors.append("Your saved mail password cannot be read. Enter it again.")
     if not password and s["smtp_auth"] == "1":
-        errors.append("Enter your mail password to send.")
+        errors.append("Enter your mail app password to send.")
 
     if errors:
         for e in errors:
@@ -539,21 +607,49 @@ def approve_request(req_id):
     engineer = db.execute("SELECT * FROM users WHERE id=?", (req["created_by"],)).fetchone()
 
     username = smtp_username_for(g.user, s)
+    share = None
+    if req["delivery"] == "link":
+        if req["share_url"]:
+            share = (req["share_url"], req["share_expires"])      # already uploaded in an earlier try
+        else:
+            try:
+                if s["nas_enabled"] != "1":
+                    raise nas.NasError("NAS link sending is switched off in Settings.")
+                nas_pw = decrypt(s["nas_password_enc"]) if s["nas_password_enc"] else ""
+                share = nas.publish_transmittal(
+                    s, nas_pw or "", req["tr_no"],
+                    [(a["orig_name"], os.path.join(UPLOAD_DIR, a["stored_name"])) for a in attachments])
+            except Exception as exc:
+                err = f"Upload to NAS failed, mail not sent: {exc}"
+                db.execute("UPDATE requests SET status='failed', error=?, lead_id=? WHERE id=?",
+                           (err[:800], g.user["id"], req_id))
+                db.commit()
+                audit("send failed", req_id, err[:800])
+                flash(err, "error")
+                return redirect(url_for("view_request", req_id=req_id))
+            db.execute("UPDATE requests SET share_url=?, share_expires=? WHERE id=?", (share[0], share[1], req_id))
+            db.commit()
+            audit("uploaded to NAS", req_id, f"Link valid till {share[1]}: {share[0]}")
     try:
         msg, cc = mailer.build_message(req, drawings, attachments, g.user, engineer, s,
-                                       lambda n: os.path.join(UPLOAD_DIR, n))
-        recipients = to_list + cc + ([g.user["email"]] if s["bcc_sender"] == "1" else [])
+                                       lambda n: os.path.join(UPLOAD_DIR, n), share=share)
+        recipients = list(dict.fromkeys(to_list + cc + ([g.user["email"]] if s["bcc_sender"] == "1" else [])))
+        limit = int(s.get("max_recipients") or 100)
+        if len(recipients) > limit:
+            raise RuntimeError(f"{len(recipients)} recipients. The mail server allows only {limit} per mail. "
+                               "Reduce the To/CC list.")
         mailer.send_message(msg, recipients, s, username, password, envelope_from=g.user["email"])
     except Exception as exc:
+        err = mail_error_text(exc, s)
         db.execute("UPDATE requests SET status='failed', error=?, lead_id=? WHERE id=?",
-                   (str(exc)[:500], g.user["id"], req_id))
+                   (err[:800], g.user["id"], req_id))
         db.commit()
-        audit("send failed", req_id, str(exc)[:500])
-        flash(f"Mail was NOT sent. Error from mail server: {exc}", "error")
+        audit("send failed", req_id, err[:800])
+        flash(f"Mail was NOT sent. Error: {err}", "error")
         return redirect(url_for("view_request", req_id=req_id))
 
-    if f.get("remember") == "1" and f.get("mail_password"):
-        db.execute("UPDATE users SET smtp_password_enc=? WHERE id=?", (encrypt(f["mail_password"]), g.user["id"]))
+    if f.get("remember") == "1" and typed_password:
+        db.execute("UPDATE users SET smtp_password_enc=? WHERE id=?", (encrypt(typed_password), g.user["id"]))
     db.execute("""UPDATE requests SET status='sent', lead_id=?, lead_remarks=?, error=NULL,
                   decided_at=?, sent_at=? WHERE id=?""",
                (g.user["id"], f.get("remarks", "").strip(), now(), now(), req_id))
@@ -616,14 +712,14 @@ def my_mail():
             audit("mail password cleared")
             flash("Saved mail password removed. You will be asked for it each time you send.", "ok")
         else:
-            pw = request.form.get("mail_password", "")
+            pw = clean_mail_password(request.form.get("mail_password", ""), s)
             if not pw:
                 flash("Enter your mail password.", "error")
                 return redirect(url_for("my_mail"))
             try:
                 mailer.test_login(s, smtp_username_for(g.user, s), pw)
             except Exception as exc:
-                flash(f"Login to mail server failed: {exc}", "error")
+                flash(f"Login to mail server failed: {mail_error_text(exc, s)}", "error")
                 return redirect(url_for("my_mail"))
             if action == "save":
                 db.execute("UPDATE users SET smtp_password_enc=? WHERE id=?", (encrypt(pw), g.user["id"]))
@@ -633,7 +729,8 @@ def my_mail():
             else:
                 flash("Mail login works.", "ok")
         return redirect(url_for("my_mail"))
-    return render_template("my_mail.html", settings=s, username=smtp_username_for(g.user, s))
+    return render_template("my_mail.html", settings=s, username=smtp_username_for(g.user, s),
+                           google=is_google(s))
 
 
 # ----------------------------------------------------------------------------
@@ -757,14 +854,25 @@ def admin_settings():
     db = get_db()
     if request.method == "POST":
         f = request.form
-        checkboxes = ("smtp_auth", "smtp_verify_cert", "cc_engineer", "bcc_sender")
+        checkboxes = ("smtp_auth", "smtp_verify_cert", "cc_engineer", "bcc_sender", "nas_enabled", "nas_verify_cert")
         for key in DEFAULT_SETTINGS:
+            if key in SECRET_SETTINGS:
+                continue
             val = ("1" if f.get(key) == "1" else "0") if key in checkboxes else f.get(key, "").strip()
             db.execute("INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                        (key, val))
+        if f.get("nas_password"):
+            db.execute("UPDATE settings SET value=? WHERE key='nas_password_enc'", (encrypt(f["nas_password"]),))
         db.commit()
         audit("settings changed")
         flash("Settings saved.", "ok")
+        if f.get("action") == "test_nas":
+            s = get_settings()
+            try:
+                nas.test_connection(s, decrypt(s["nas_password_enc"]) or "" if s["nas_password_enc"] else "")
+                flash("NAS login works.", "ok")
+            except Exception as exc:
+                flash(f"NAS test failed: {exc}", "error")
         return redirect(url_for("admin_settings"))
     return render_template("admin_settings.html", s=get_settings())
 

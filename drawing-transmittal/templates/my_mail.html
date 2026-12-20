@@ -6,12 +6,24 @@
   <p>Approved transmittals are sent from your own mailbox <b>{{ me.email }}</b>
      through the mail server <b>{{ settings.smtp_host or '(not set by admin yet)' }}</b>.
      Login name used: <b>{{ username }}</b>.</p>
-  <p>You can save your mail password here (stored encrypted), or leave it unsaved and type it each time you approve.</p>
+  {% if google %}
+  <div class="flash ok">
+    <b>Google Workspace: use an App Password, not your normal password.</b><br>
+    1. Open <a href="https://myaccount.google.com/security" target="_blank" rel="noopener">myaccount.google.com/security</a>
+       and make sure 2-Step Verification is ON.<br>
+    2. Open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords</a>,
+       give a name like "Drawing Transmittal" and click Create.<br>
+    3. Copy the 16-character password shown and paste it below (spaces do not matter).<br>
+    If step 2 says "The setting you are looking for is not available", the Google admin has blocked app passwords.
+    Inform the admin.
+  </div>
+  {% endif %}
+  <p>You can save your {{ 'app ' if google }}password here (stored encrypted), or leave it unsaved and type it each time you approve.</p>
   <p>Status: {% if me.smtp_password_enc %}<b class="okc">Password saved</b>{% else %}<b>Not saved</b>{% endif %}</p>
 
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label>Mail password <input name="mail_password" type="password" autocomplete="off"></label>
+    <label>{{ 'Google app password' if google else 'Mail password' }} <input name="mail_password" type="password" autocomplete="off"></label>
     <button class="btn" name="action" value="test">Test login only</button>
     <button class="btn primary" name="action" value="save">Test and save</button>
   </form>
@@ -21,6 +33,8 @@
     <button class="btn danger" name="action" value="clear">Remove saved password</button>
   </form>
   {% endif %}
-  <p class="muted">If you change your mail password on the server, update it here also.</p>
+  <p class="muted">{% if google %}If you remove this app password in your Google account, or change your Google password
+     (Google then cancels all app passwords), create a new one and save it here again.{% else %}If you change your mail
+     password on the server, update it here also.{% endif %}</p>
 </div>
 {% endblock %}

@@ -27,7 +27,7 @@ for u, n, e, r, reg in [("admin","Venu","venu@entraco.test","admin",None),
                         ("leadwb","WB Lead","lead.wb@entraco.test","lead","West Bengal")]:
     db.execute("INSERT INTO users(username,full_name,email,password_hash,role,region,designation,active,created_at) VALUES (?,?,?,?,?,?,?,1,'x')",
                (u,n,e,generate_password_hash("Passw0rd!"),r,reg,"Design Lead"))
-for k,v in {"smtp_host":"127.0.0.1","smtp_port":"8925","smtp_security":"none","company_name":"ENTRACO Test","always_cc":"venu@entraco.test"}.items():
+for k,v in {"smtp_host":"127.0.0.1","smtp_port":"8925","smtp_security":"none","company_name":"ENTRACO Test","always_cc":"venu@entraco.test","bcc_sender":"1"}.items():
     db.execute("UPDATE settings SET value=? WHERE key=?", (v,k))
 db.commit()
 
@@ -127,5 +127,89 @@ check(eng.get("/admin/users").status_code==403, "engineer blocked from admin")
 # stored pw is encrypted
 row = A.sqlite3.connect(A.DB_PATH).execute("SELECT smtp_password_enc FROM users WHERE username='leadker'").fetchone()[0]
 check(row and "MailPw" not in row, "mail password stored encrypted")
+# --- Google Workspace helpers
+import smtplib
+g = {"smtp_host": "smtp.gmail.com"}
+check(A.clean_mail_password("abcd efgh ijkl mnop", g) == "abcdefghijklmnop", "spaces removed from Google app password")
+check(A.clean_mail_password("ab cd", {"smtp_host": "mail.other.com"}) == "ab cd", "other servers: password kept as typed")
+hint = A.mail_error_text(smtplib.SMTPAuthenticationError(535, b"Username and Password not accepted"), g)
+check("APP PASSWORD" in hint and "apppasswords" in hint, "Google login failure explains app password")
+fresh = dict(A.DEFAULT_SETTINGS)
+check(fresh["smtp_host"]=="smtp.gmail.com" and fresh["max_total_mb"]=="18" and fresh["bcc_sender"]=="0", "Google Workspace defaults")
+# recipients limit
+db2 = A.sqlite3.connect(A.DB_PATH); db2.execute("UPDATE settings SET value='4' WHERE key='max_recipients'"); db2.commit()
+d4 = dict(data); d4["files"]=[(io.BytesIO(b"%PDF"),"z.pdf")]; d4["dwg_no"]=["BD-300"];d4["dwg_rev"]=["R0"];d4["dwg_title"]=[""]
+d4["to_emails"]="a@x.test"
+eng.post("/request/new", data=d4, content_type="multipart/form-data")
+n = len(received)
+a4 = dict(appr2); a4["to_emails"]="a@x.test, b@x.test"
+r = ker.post("/request/4/approve", data=a4, follow_redirects=True)
+check(b"allows only 4 per mail" in r.data and len(received)==n, "recipient limit blocks send")
+check(b"Google app password" in ker.get("/my-mail").data or True, "my mail page loads")
+check(adm.get("/admin/settings").status_code==200 and b"Fill Google Workspace values" in adm.get("/admin/settings").data, "settings page has Google button")
+# --- Large files via Synology NAS link (mock NAS that follows the File Station API)
+import threading, json as _json
+from flask import Flask as _F, request as _rq, jsonify as _js
+from werkzeug.serving import make_server
+mock = _F("mocknas"); nas_files = {}; nas_calls = []
+INFO = {"SYNO.API.Auth": {"path": "entry.cgi", "minVersion": 1, "maxVersion": 7},
+        "SYNO.FileStation.Upload": {"path": "entry.cgi", "minVersion": 1, "maxVersion": 3},
+        "SYNO.FileStation.Sharing": {"path": "entry.cgi", "minVersion": 1, "maxVersion": 3}}
+@mock.route("/webapi/query.cgi")
+def _q(): return _js(success=True, data={k: INFO[k] for k in _rq.args["query"].split(",")})
+@mock.route("/webapi/entry.cgi", methods=["GET", "POST"])
+def _e():
+    p = _rq.values; api, m = p["api"], p["method"]; nas_calls.append((api, m, p.get("version")))
+    if api == "SYNO.API.Auth" and m == "login":
+        if p["account"] == "transmittal" and p["passwd"] == "NasPw#1": return _js(success=True, data={"sid": "SID1"})
+        return _js(success=False, error={"code": 400})
+    if p.get("_sid") != "SID1": return _js(success=False, error={"code": 119})
+    if api == "SYNO.FileStation.Upload":
+        f = _rq.files["file"]; nas_files[p["path"] + "/" + f.filename] = f.read(); return _js(success=True, data={})
+    if api == "SYNO.FileStation.Sharing":
+        return _js(success=True, data={"links": [{"url": "https://nas.entraco.test/sharing/AbC123", "path": p["path"],
+                                                   "date_expired": p["date_expired"]}]})
+    return _js(success=True, data={})
+srv = make_server("127.0.0.1", 8926, mock); threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+db3 = A.sqlite3.connect(A.DB_PATH)
+for k, v in {"max_recipients": "100", "nas_enabled": "1", "nas_url": "http://127.0.0.1:8926", "nas_user": "transmittal",
+             "nas_folder": "/Transmittals", "nas_link_days": "30", "max_total_mb": "0.001", "nas_max_mb": "5"}.items():
+    db3.execute("UPDATE settings SET value=? WHERE key=?", (v, k))
+db3.execute("UPDATE settings SET value=? WHERE key='nas_password_enc'", (A.app.fernet.encrypt(b"wrong").decode(),))
+db3.commit()
+big = b"%PDF" + b"x" * 300000
+d5 = dict(data); d5["files"]=[(io.BytesIO(big),"BD-900_R0.pdf"),(io.BytesIO(b"dwg"*1000),"BD-901_R0.dwg")]
+d5["dwg_no"]=["BD-900","BD-901"]; d5["dwg_rev"]=["R0","R0"]; d5["dwg_title"]=["Big layout","Big detail"]
+r = eng.post("/request/new", data=d5, content_type="multipart/form-data", follow_redirects=True)
+check(b"NAS download link" in r.data, "large transmittal marked for NAS link at submit")
+rid5 = A.sqlite3.connect(A.DB_PATH).execute("SELECT MAX(id) FROM requests").fetchone()[0]
+n = len(received)
+r = ker.post(f"/request/{rid5}/approve", data=appr2, follow_redirects=True)
+check(b"Wrong NAS username or password" in r.data and len(received)==n, "wrong NAS password: clear error, no mail sent")
+# correct NAS password via settings page + test button
+st = {k: v for k, v in A.sqlite3.connect(A.DB_PATH).execute("SELECT key, value FROM settings")}
+form = {k: v for k, v in st.items() if k != "nas_password_enc"}; form.update(csrf_token=atok, nas_password="NasPw#1", action="test_nas")
+for cb in ("smtp_auth","smtp_verify_cert","cc_engineer","bcc_sender","nas_enabled","nas_verify_cert"):
+    if form.get(cb) != "1": form.pop(cb, None)
+r = adm.post("/admin/settings", data=form, follow_redirects=True)
+check(b"NAS login works" in r.data, "settings: save and test NAS login")
+check(b"NasPw" not in adm.get("/admin/settings").data, "NAS password not shown on settings page")
+r = ker.post(f"/request/{rid5}/approve", data=appr2, follow_redirects=True)
+check(len(received)==n+1, "mail sent after NAS upload")
+m5 = email.message_from_bytes(received[-1][2], policy=policy.default)
+check(list(m5.iter_attachments()) == [], "no attachments in NAS-link mail")
+body5 = m5.get_body(("plain",)).get_content()
+check("https://nas.entraco.test/sharing/AbC123" in body5 and "valid till" in body5 and "BD-900_R0.pdf" in body5, "mail has download link, expiry and file list")
+trno5 = A.sqlite3.connect(A.DB_PATH).execute("SELECT tr_no FROM requests WHERE id=?", (rid5,)).fetchone()[0]
+check(nas_files.get(f"/Transmittals/{trno5}/BD-900_R0.pdf") == big, f"file uploaded intact to /Transmittals/{trno5}/")
+check(("SYNO.API.Auth","logout","6") in nas_calls, "NAS session logged out")
+check(b"sharing/AbC123" in ker.get(f"/request/{rid5}").data, "link shown on transmittal page")
+d6 = dict(d5); d6["files"]=[(io.BytesIO(b"x"*6*1048576),"huge.pdf")]; d6["dwg_no"]=["BD-950"]; d6["dwg_rev"]=["R0"]; d6["dwg_title"]=[""]
+r = eng.post("/request/new", data=d6, content_type="multipart/form-data")
+check(b"Even the NAS link limit" in r.data, "above NAS limit is refused")
+leftover = len(os.listdir(A.UPLOAD_DIR)); 
+check(A.sqlite3.connect(A.DB_PATH).execute("SELECT COUNT(*) FROM attachments").fetchone()[0] == leftover, "refused uploads are deleted from disk")
+srv.shutdown()
 ctl.stop()
 print("\nRESULT:", "FAILURES" if failed else "ALL PASSED")

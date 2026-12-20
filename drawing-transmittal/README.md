@@ -25,7 +25,9 @@ A small office web app to control drawings going to external parties
 | Drawing number and revision are mandatory | No drawing goes out without revision |
 | Lead sees "earlier issues of this drawing" and a warning if the **same revision** was already sent | Catches wrong / old revision |
 | Only allowed file types (default: pdf, dwg, dxf, dwf, zip, office files, images) | Native Inventor models (ipt/iam) and step files are blocked unless the admin allows them |
-| Total size limit per mail (default 20 MB) | Avoids bounce from mail servers |
+| Total size limit per mail (default 18 MB) | Google accepts 25 MB, but attachments grow about 33% when encoded |
+| Above the limit, files go to the Synology NAS and the mail carries a download link (optional) | Large drawing sets still go through the same approval and log |
+| Maximum 100 recipients per mail | Google SMTP limit |
 | Lead must tick "I have checked..." before sending | Forces a conscious check |
 | Engineer cannot send directly; lead of another region cannot see the request | Control and confidentiality |
 
@@ -35,16 +37,24 @@ A small office web app to control drawings going to external parties
 
 Use one PC that stays on during office hours (or a small server). All engineers open the app in a browser from their own PCs on the office network.
 
-### 1. Get the mail server details from your mail vendor / IT
+### 1. Google Workspace: app password for each lead
 
-Ask the "black box" mail server vendor for:
+The company mail is on Google Workspace. The app sends through `smtp.gmail.com` (port 587, STARTTLS)
+with the lead's full email as login. Google does not accept the normal password for this. Each lead needs an **app password**:
 
-1. SMTP server name (e.g. `mail.yourcompany.com`) and port (587 or 465)
-2. Security type: STARTTLS (587) or SSL (465)
-3. Login name: full email or only the name part
-4. Whether the server allows sending from an application on the office PC (some servers allow only Outlook; ask them to allow SMTP login for the lead accounts)
-5. Maximum mail size allowed
-6. (Optional) IMAP server and port, if you want a copy in the lead's Sent folder
+1. The lead signs in to their Google account and opens `myaccount.google.com/security`. 2-Step Verification must be ON.
+2. Open `myaccount.google.com/apppasswords`, type a name like "Drawing Transmittal", click Create.
+3. Copy the 16-character password. Paste it in the app under **My Mail Login** and click **Test and save**.
+
+If step 2 says *"The setting you are looking for is not available for your account"*, the Google Workspace admin has
+blocked app passwords. Ask the admin to allow them (Admin console > Security > 2-Step Verification / app passwords).
+Another option for IT is Google's SMTP relay service (`smtp-relay.gmail.com`), which checks the office static IP
+instead of a password. In that case set the SMTP server to `smtp-relay.gmail.com` and untick "Server needs login".
+
+Notes for Gmail:
+- Mail sent from the app appears in the lead's Gmail **Sent** folder by itself. Keep IMAP blank and "BCC to lead" off.
+- If a lead changes their Google password, Google cancels all their app passwords. They must create a new one.
+- Limits: 25 MB per mail (so 18 MB of attachments), 100 recipients per mail, 2,000 mails per user per day.
 
 ### 2. Install Python on the server PC
 
@@ -79,10 +89,35 @@ To start automatically after reboot, add `start_server.bat` in Windows Task Sche
 ### 5. First-time configuration (as admin)
 
 1. Open `http://<server-ip>:8080` and log in as admin.
-2. **Settings**: company name, regions, SMTP details from step 1, "Always CC" (your email), allowed file types, size limit.
+2. **Settings**: click **Fill Google Workspace values**, then fill the company name, regions, "Always CC" (your email) and allowed file types. Save.
 3. **Users**: create one **lead** per region (with designation, used in the mail signature) and the engineers with their region.
 4. Each lead logs in, opens **My Mail Login**, and clicks **Test login only** to confirm the mail server login works. They can save the password (encrypted) or type it at each approval.
 5. Do one test transmittal to your own external Gmail before going live.
+
+### 6. Optional: large files through the Synology NAS
+
+When the total size is above 18 MB, the app can upload the files to the Synology NAS at the time of approval
+and put a download link (with expiry) in the mail instead of attachments.
+
+On the NAS (DSM), done by whoever manages the NAS:
+1. Create a shared folder, for example `Transmittals`.
+2. Create a NAS user, for example `transmittal`, with Read/Write on this folder only and **No access** to all other folders.
+   Allow File Station for this user. Keep 2-step verification **off** for this user (the app cannot type a code).
+3. External access: share links must open from outside the office. Set this in Control Panel > External Access
+   (QuickConnect, or DDNS with HTTPS and a proper certificate). Set the hostname under External Access > Advanced,
+   because the share link uses that address.
+4. Test: create one share link by hand in File Station and open it on a mobile phone using 4G, not office Wi-Fi.
+
+In the app (admin > Settings > Large files):
+1. Tick "Send large transmittals as a NAS download link".
+2. NAS address used by this app: the **office LAN** address, for example `https://192.168.1.10:5001`.
+3. NAS username/password of the `transmittal` user, folder `/Transmittals`, link validity (default 30 days),
+   maximum size (default 500 MB).
+4. Click **Save and test NAS login**.
+
+Files are stored on the NAS in `/Transmittals/<TR number>/`. Links stop working after the expiry date, but the files
+stay on the NAS. Clean the folder once a year as per your retention policy. If you set a link password, tell it to the
+external party by phone, not in the same mail.
 
 ---
 
@@ -97,7 +132,8 @@ To start automatically after reboot, add `start_server.bat` in Windows Task Sche
 
 ## Limitations to know
 
-- Mail sent by the app does not appear in the lead's Outlook Sent folder by itself. Each lead gets a BCC copy in the inbox; fill IMAP settings if you also want it in Sent.
+- The NAS share link was tested against a mock NAS that follows Synology's published API, not against your real NAS. Do one real test before going live.
+- Uploading to the NAS happens at approval time, so a 300 MB set takes a few minutes on the lead's screen.
 - No email notification to the lead when a new request comes (the dashboard shows a count badge). Can be added later.
 - Uses SQLite, which is fine for a few hundred transmittals per month and around 50 users.
 
@@ -107,6 +143,8 @@ To start automatically after reboot, add `start_server.bat` in Windows Task Sche
 |---|---|
 | `app.py` | Main application (screens, rules, approval flow) |
 | `mailer.py` | Builds the mail and sends it through SMTP |
+| `nas.py` | Uploads large transmittals to the Synology NAS and creates the share link |
+| `tests/test_workflow.py` | End-to-end test with a dummy mail server and a mock NAS (`pip install aiosmtpd`) |
 | `schema.sql` | Database tables |
 | `run_server.py` / `start_server.bat` | Start the server on the office network |
 | `templates/`, `static/` | Screens and styling |

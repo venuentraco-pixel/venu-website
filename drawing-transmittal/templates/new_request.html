@@ -49,6 +49,10 @@
       <input type="file" name="files" multiple required accept="{% for e in allowed %}.{{ e }}{% if not loop.last %},{% endif %}{% endfor %}">
       <p class="muted">Allowed: {{ allowed|join(', ') }}. Total limit {{ settings.max_total_mb }} MB,
         maximum {{ settings.max_files }} files. Check that file names match the drawing numbers.</p>
+      {% if settings.nas_enabled == '1' %}
+      <p class="muted">Above {{ settings.max_total_mb }} MB (up to {{ settings.nas_max_mb }} MB), the files are not attached.
+        They are put on the company NAS and the mail carries a download link valid for {{ settings.nas_link_days }} days.</p>
+      {% endif %}
     </fieldset>
 
     <fieldset>

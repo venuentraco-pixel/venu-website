@@ -20,4 +20,4 @@ if __name__ == "__main__":
         ip = "this-computer-ip"
     print(f"Drawing Transmittal server running. Open http://{ip}:{PORT} from office computers.")
     print("Press Ctrl+C to stop.")
-    serve(app, host=HOST, port=PORT, threads=8, max_request_body_size=200 * 1024 * 1024)
+    serve(app, host=HOST, port=PORT, threads=8, max_request_body_size=1024 * 1024 * 1024)

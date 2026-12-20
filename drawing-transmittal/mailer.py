@@ -20,8 +20,11 @@ def split_emails(text):
     return [p.strip() for p in parts if p.strip()]
 
 
-def build_message(req, drawings, attachments, lead, engineer, settings, file_path_fn):
-    """Return an EmailMessage ready to send. file_path_fn(stored_name) -> path on disk."""
+def build_message(req, drawings, attachments, lead, engineer, settings, file_path_fn, share=None):
+    """Return an EmailMessage ready to send. file_path_fn(stored_name) -> path on disk.
+
+    share: (url, expiry_text) when files are sent as a NAS download link instead of attachments.
+    """
     msg = EmailMessage()
     msg["From"] = formataddr((lead["full_name"], lead["email"]))
     msg["To"] = ", ".join(split_emails(req["to_emails"]))
@@ -47,6 +50,11 @@ def build_message(req, drawings, attachments, lead, engineer, settings, file_pat
              "Drawings enclosed:"]
     for i, d in enumerate(drawings, 1):
         lines.append(f"  {i}. {d['drawing_no']}  Rev {d['revision']}  {d['title'] or ''}")
+    total_mb = sum(a["size"] for a in attachments) / 1048576
+    if share:
+        lines += ["", f"The files are large ({total_mb:.1f} MB), so they are shared as a download link:",
+                  f"  {share[0]}", f"  Link valid till {share[1]}.", "", "Files in the link:"]
+        lines += [f"  - {a['orig_name']} ({a['size']/1048576:.1f} MB)" for a in attachments]
     lines += ["", "Regards,", signature]
     footer = settings.get("mail_footer", "").strip()
     if footer:
@@ -62,6 +70,13 @@ def build_message(req, drawings, attachments, lead, engineer, settings, file_pat
         f"<td style='border:1px solid #999;padding:4px 8px'>{e(d['title'] or '')}</td></tr>"
         for i, d in enumerate(drawings, 1))
     th = "style='border:1px solid #999;padding:4px 8px;background:#e8eef5;text-align:left'"
+    share_html = ""
+    if share:
+        items = "".join(f"<li>{e(a['orig_name'])} ({a['size']/1048576:.1f} MB)</li>" for a in attachments)
+        share_html = (f'<div style="margin:14px 0;padding:10px 14px;border:1px solid #9cb8d8;background:#eef4fb">'
+                      f'The files are large ({total_mb:.1f} MB), so they are shared as a download link:<br>'
+                      f'<a href="{e(share[0])}" style="font-weight:bold">{e(share[0])}</a><br>'
+                      f'Link valid till <b>{e(share[1])}</b>.<ul style="margin:6px 0">{items}</ul></div>')
     html_body = f"""
 <div style="font-family:Arial,sans-serif;font-size:14px;color:#222">
   <p style="white-space:pre-wrap">{e(req['message'].strip())}</p>
@@ -74,13 +89,14 @@ def build_message(req, drawings, attachments, lead, engineer, settings, file_pat
     <tr><th {th}>Sl</th><th {th}>Drawing No</th><th {th}>Rev</th><th {th}>Title</th></tr>
     {rows}
   </table>
+  {share_html}
   <p>Regards,<br>{'<br>'.join(e(x) for x in signature.splitlines())}</p>
   {f'<p style="font-size:11px;color:#666;white-space:pre-wrap">{e(footer)}</p>' if footer else ''}
 </div>"""
     msg.add_alternative(html_body, subtype="html")
 
-    # ---------- attachments ----------
-    for a in attachments:
+    # ---------- attachments (not when sent as a NAS link) ----------
+    for a in ([] if share else attachments):
         ctype, _ = mimetypes.guess_type(a["orig_name"])
         maintype, subtype = (ctype or "application/octet-stream").split("/", 1)
         with open(file_path_fn(a["stored_name"]), "rb") as f:
