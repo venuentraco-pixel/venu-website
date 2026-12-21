@@ -2,7 +2,8 @@
 {% block title %}Login{% endblock %}
 {% block content %}
 <div class="card narrow">
-  <h2>Login</h2>
+  {% if has_logo %}<div class="login-logo"><img src="{{ url_for('logo', v=logo_ver) }}" alt="{{ company_name or 'Company logo' }}"></div>{% endif %}
+  <h2>Drawing Transmittal - Login</h2>
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label>Username <input name="username" required autofocus autocomplete="username"></label>

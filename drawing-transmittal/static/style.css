@@ -1,15 +1,27 @@
 * { box-sizing: border-box; }
 body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; font-size: 14px; color: #1f2933; background: #f2f4f7; }
 a { color: #1d5fa8; }
-.topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 10px 20px;
-          background: #1c3d5a; color: #fff; }
-.topbar a { color: #fff; text-decoration: none; }
-.brand a { font-weight: 700; font-size: 17px; }
-.company { margin-left: 8px; opacity: .75; font-size: 13px; }
+/* White top bar so the blue company logo stays clear; blue line in the logo colour */
+.topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding: 8px 20px;
+          background: #fff; color: #1f2933; border-bottom: 4px solid #457ba5; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+.topbar a { color: #1c3d5a; text-decoration: none; }
+.brand a { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 16px; }
+.brand .logo { height: 40px; width: auto; display: block; }
+.brand .appname { color: #457ba5; border-left: 2px solid #d7e1ea; padding-left: 12px; }
+.topbar nav a { font-weight: 600; }
+.topbar nav a:hover { color: #457ba5; }
+.who small { color: #6b7785; }
+.login-logo { text-align: center; margin: 4px 0 14px; }
+.login-logo img { max-width: 320px; width: 100%; height: auto; }
+.logo-preview { margin: 6px 0; padding: 8px; border: 1px solid #dfe4ea; border-radius: 4px; display: inline-block; background: #fff; }
+.logo-preview img { height: 40px; display: block; }
+.foot { text-align: center; color: #6b7785; font-size: 12.5px; padding: 18px 10px 26px; border-top: 1px solid #dfe4ea;
+        margin-top: 10px; }
+.foot .credit { color: #457ba5; font-weight: 600; }
 .topbar nav { display: flex; gap: 14px; flex: 1; flex-wrap: wrap; }
 .topbar nav a:hover { text-decoration: underline; }
 .who { font-size: 13px; display: flex; gap: 10px; align-items: center; }
-.badge { background: #e8590c; border-radius: 10px; padding: 1px 7px; font-size: 12px; }
+.badge { background: #e3262f; color: #fff; border-radius: 10px; padding: 1px 7px; font-size: 12px; }
 main { max-width: 1200px; margin: 20px auto; padding: 0 16px; }
 .card { background: #fff; border-radius: 6px; padding: 18px 22px; margin-bottom: 18px;
         box-shadow: 0 1px 3px rgba(0,0,0,.08); }
@@ -31,8 +43,8 @@ legend { font-weight: 700; padding: 0 6px; color: #1c3d5a; }
 .btn { display: inline-block; padding: 7px 16px; border: 1px solid #b6c0cc; border-radius: 4px; background: #fff;
        color: #1f2933; cursor: pointer; font: inherit; text-decoration: none; }
 .btn:hover { background: #f0f3f6; }
-.btn.primary { background: #1d5fa8; border-color: #1d5fa8; color: #fff; font-weight: 600; }
-.btn.primary:hover { background: #174d89; }
+.btn.primary { background: #457ba5; border-color: #457ba5; color: #fff; font-weight: 600; }
+.btn.primary:hover { background: #33658c; }
 .btn.danger { background: #c0392b; border-color: #c0392b; color: #fff; }
 button.link { background: none; border: none; color: inherit; cursor: pointer; text-decoration: underline; font: inherit; padding: 0; }
 #dwgtable button.link { color: #c0392b; }

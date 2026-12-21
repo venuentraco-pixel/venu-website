@@ -210,6 +210,22 @@ r = eng.post("/request/new", data=d6, content_type="multipart/form-data")
 check(b"Even the NAS link limit" in r.data, "above NAS limit is refused")
 leftover = len(os.listdir(A.UPLOAD_DIR)); 
 check(A.sqlite3.connect(A.DB_PATH).execute("SELECT COUNT(*) FROM attachments").fetchone()[0] == leftover, "refused uploads are deleted from disk")
+# --- Logo and credit
+check(A.app.test_client().get("/logo").status_code == 200, "company logo served (also before login)")
+check(b"Prepared by Venugopalan" in adm.get("/").data, "credit line shown in page footer")
+check(b'class="logo"' in eng.get("/").data, "logo in top bar")
+m1 = email.message_from_bytes(received[0][2], policy=policy.default)
+imgs = [p for p in m1.walk() if p.get_content_type() == "image/png"]
+h1 = m1.get_body(("html",)).get_content()
+check(len(imgs) == 1 and imgs[0]["Content-ID"].strip("<>") in h1, "logo embedded inline in email signature")
+check([p.get_filename() for p in m1.iter_attachments()] == ["BD-101_R0.pdf", "BD-102_R1.dwg"], "logo is not listed as an attachment")
+up = adm.post("/admin/settings", data=dict(form, action="", nas_password="", logo=(io.BytesIO(b"\x89PNG\r\n\x1a\nfake"), "new.png")),
+              content_type="multipart/form-data", follow_redirects=True)
+check(A.sqlite3.connect(A.DB_PATH).execute("SELECT value FROM settings WHERE key='logo_file'").fetchone()[0] == "logo.png"
+      and A.app.test_client().get("/logo").data.endswith(b"fake"), "admin can upload a new logo")
+bad = adm.post("/admin/settings", data=dict(form, action="", nas_password="", logo=(io.BytesIO(b"x"), "logo.exe")),
+               content_type="multipart/form-data", follow_redirects=True)
+check(b"must be a PNG or JPG" in bad.data, "non-image logo refused")
 srv.shutdown()
 ctl.stop()
 print("\nRESULT:", "FAILURES" if failed else "ALL PASSED")

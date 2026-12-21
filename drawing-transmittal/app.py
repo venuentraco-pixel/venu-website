@@ -35,7 +35,10 @@ UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
 DB_PATH = os.path.join(DATA_DIR, "transmittal.db")
 
 DEFAULT_SETTINGS = {
-    "company_name": "",
+    "company_name": "ENTRACO BKS Bus Ducts Pvt. Ltd.",
+    "app_credit": "Prepared by Venugopalan, Head of Design",
+    "logo_file": "",                # set by logo upload in Settings
+    "logo_in_email": "1",
     "regions": "Kerala,West Bengal,Nashik",
     "purposes": "For Approval,For Information,For Construction,For Fabrication,As Built,For Comments",
     "smtp_host": "smtp.gmail.com",
@@ -66,7 +69,8 @@ DEFAULT_SETTINGS = {
     "nas_verify_cert": "1",
     "nas_max_mb": "500",
 }
-SECRET_SETTINGS = ("nas_password_enc",)
+SECRET_SETTINGS = ("nas_password_enc", "logo_file")   # not saved from the settings text form
+LOGO_EXT = ("png", "jpg", "jpeg")
 
 EMAIL_RE = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
 
@@ -205,7 +209,7 @@ def load_user_and_check_csrf():
         if not token or token != session.get("csrf_token"):
             abort(400, "Form expired. Go back, refresh the page and try again.")
     # Fresh install with no admin yet (e.g. on the NAS): send everyone to the one-time setup page
-    if request.endpoint not in ("first_setup", "static") and not admin_exists():
+    if request.endpoint not in ("first_setup", "static", "logo") and not admin_exists():
         return redirect(url_for("first_setup"))
 
 
@@ -261,8 +265,9 @@ def inject_globals():
         pending = get_db().execute(
             "SELECT COUNT(*) FROM requests WHERE region=? AND status IN ('pending','failed')",
             (g.user["region"],)).fetchone()[0]
-    return {"me": g.get("user"), "pending_count": pending,
-            "company_name": get_settings()["company_name"]}
+    s = get_settings()
+    return {"me": g.get("user"), "pending_count": pending, "company_name": s["company_name"],
+            "app_credit": s["app_credit"], "has_logo": logo_path(s) is not None, "logo_ver": s["logo_file"]}
 
 
 def login_required(*roles):
@@ -671,7 +676,8 @@ def approve_request(req_id):
             audit("uploaded to NAS", req_id, f"Link valid till {share[1]}: {share[0]}")
     try:
         msg, cc = mailer.build_message(req, drawings, attachments, g.user, engineer, s,
-                                       lambda n: os.path.join(UPLOAD_DIR, n), share=share)
+                                       lambda n: os.path.join(UPLOAD_DIR, n), share=share,
+                                       logo=logo_path(s) if s["logo_in_email"] == "1" else None)
         recipients = list(dict.fromkeys(to_list + cc + ([g.user["email"]] if s["bcc_sender"] == "1" else [])))
         limit = int(s.get("max_recipients") or 100)
         if len(recipients) > limit:
@@ -893,7 +899,8 @@ def admin_settings():
     db = get_db()
     if request.method == "POST":
         f = request.form
-        checkboxes = ("smtp_auth", "smtp_verify_cert", "cc_engineer", "bcc_sender", "nas_enabled", "nas_verify_cert")
+        checkboxes = ("smtp_auth", "smtp_verify_cert", "cc_engineer", "bcc_sender", "nas_enabled", "nas_verify_cert",
+                      "logo_in_email")
         for key in DEFAULT_SETTINGS:
             if key in SECRET_SETTINGS:
                 continue
@@ -902,6 +909,29 @@ def admin_settings():
                        (key, val))
         if f.get("nas_password"):
             db.execute("UPDATE settings SET value=? WHERE key='nas_password_enc'", (encrypt(f["nas_password"]),))
+        # Company logo
+        up = request.files.get("logo")
+        if f.get("remove_logo") == "1":
+            db.execute("UPDATE settings SET value='' WHERE key='logo_file'")
+            audit("uploaded logo removed, default logo in use")
+        elif up and up.filename:
+            ext = up.filename.rsplit(".", 1)[-1].lower() if "." in up.filename else ""
+            data = up.read()
+            if ext not in LOGO_EXT:
+                flash("Logo must be a PNG or JPG file.", "error")
+            elif len(data) > 1024 * 1024:
+                flash("Logo file is too big. Use a file below 1 MB (a 400 to 600 px wide PNG is ideal).", "error")
+            else:
+                name = f"logo.{'jpg' if ext == 'jpeg' else ext}"
+                for old in LOGO_EXT:
+                    try:
+                        os.remove(os.path.join(DATA_DIR, f"logo.{old}"))
+                    except OSError:
+                        pass
+                with open(os.path.join(DATA_DIR, name), "wb") as out:
+                    out.write(data)
+                db.execute("UPDATE settings SET value=? WHERE key='logo_file'", (name,))
+                audit("logo uploaded", details=up.filename)
         db.commit()
         audit("settings changed")
         flash("Settings saved.", "ok")
@@ -923,6 +953,26 @@ def admin_audit():
         """SELECT a.*, u.full_name, r.tr_no FROM audit a LEFT JOIN users u ON u.id=a.user_id
            LEFT JOIN requests r ON r.id=a.request_id ORDER BY a.id DESC LIMIT 500""").fetchall()
     return render_template("admin_audit.html", rows=rows)
+
+
+DEFAULT_LOGO = os.path.join(BASE_DIR, "static", "logo.png")
+
+
+def logo_path(settings=None):
+    """Uploaded logo if any, else the company logo shipped with the app."""
+    s = settings or get_settings()
+    path = os.path.join(DATA_DIR, s["logo_file"]) if s["logo_file"] else ""
+    if path and os.path.exists(path):
+        return path
+    return DEFAULT_LOGO if os.path.exists(DEFAULT_LOGO) else None
+
+
+@app.route("/logo")
+def logo():
+    path = logo_path()
+    if not path:
+        abort(404)
+    return send_file(path, max_age=300)
 
 
 @app.errorhandler(403)

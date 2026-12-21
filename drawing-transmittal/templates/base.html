@@ -8,8 +8,9 @@
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><a href="{{ url_for('dashboard') }}">Drawing Transmittal</a>
-    {% if company_name %}<span class="company">{{ company_name }}</span>{% endif %}</div>
+  <div class="brand"><a href="{{ url_for('dashboard') }}">
+    {% if has_logo %}<img src="{{ url_for('logo', v=logo_ver) }}" alt="{{ company_name or 'Company logo' }}" class="logo">{% endif %}
+    <span class="appname">Drawing Transmittal</span></a></div>
   {% if me %}
   <nav>
     <a href="{{ url_for('dashboard') }}">Dashboard{% if pending_count %} <span class="badge">{{ pending_count }}</span>{% endif %}</a>
@@ -38,5 +39,9 @@
   {% endwith %}
   {% block content %}{% endblock %}
 </main>
+<footer class="foot">
+  {% if company_name %}{{ company_name }} &middot; {% endif %}Drawing Transmittal System
+  {% if app_credit %}<br><span class="credit">{{ app_credit }}</span>{% endif %}
+</footer>
 </body>
 </html>

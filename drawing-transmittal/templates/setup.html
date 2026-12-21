@@ -2,6 +2,7 @@
 {% block title %}First-time Setup{% endblock %}
 {% block content %}
 <div class="card narrow">
+  {% if has_logo %}<div class="login-logo"><img src="{{ url_for('logo') }}" alt="Company logo"></div>{% endif %}
   <h2>First-time Setup</h2>
   <p>No admin user exists yet. Create the admin login now. This page disappears once the admin is created.</p>
   <form method="post">

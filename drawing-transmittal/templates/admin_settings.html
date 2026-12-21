@@ -3,11 +3,21 @@
 {% block content %}
 <div class="card">
   <h2>Settings</h2>
-  <form method="post">
+  <form method="post" enctype="multipart/form-data">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
     <fieldset><legend>General</legend>
       <label>Company name (shown in mail signature) <input name="company_name" value="{{ s.company_name }}"></label>
+      <label>Credit line at the bottom of every page <input name="app_credit" value="{{ s.app_credit }}"></label>
+      <div class="row">
+        <label>Company logo
+          <div class="logo-preview"><img src="{{ url_for('logo', v=logo_ver) }}" alt="logo"></div>
+          <input type="file" name="logo" accept=".png,.jpg,.jpeg">
+          <small class="muted">PNG or JPG below 1 MB, wide format (about 400 x 80 px). Leave empty to keep the current logo.</small>
+        </label>
+      </div>
+      {% if s.logo_file %}<label class="check"><input type="checkbox" name="remove_logo" value="1"> Remove uploaded logo (go back to the standard company logo)</label>{% endif %}
+      <label class="check"><input type="checkbox" name="logo_in_email" value="1" {% if s.logo_in_email == '1' %}checked{% endif %}> Show logo in the email signature</label>
       <label>Regions (comma separated) <input name="regions" value="{{ s.regions }}"></label>
       <label>Purpose options (comma separated) <input name="purposes" value="{{ s.purposes }}"></label>
     </fieldset>

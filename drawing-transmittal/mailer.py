@@ -20,7 +20,7 @@ def split_emails(text):
     return [p.strip() for p in parts if p.strip()]
 
 
-def build_message(req, drawings, attachments, lead, engineer, settings, file_path_fn, share=None):
+def build_message(req, drawings, attachments, lead, engineer, settings, file_path_fn, share=None, logo=None):
     """Return an EmailMessage ready to send. file_path_fn(stored_name) -> path on disk.
 
     share: (url, expiry_text) when files are sent as a NAS download link instead of attachments.
@@ -91,9 +91,18 @@ def build_message(req, drawings, attachments, lead, engineer, settings, file_pat
   </table>
   {share_html}
   <p>Regards,<br>{'<br>'.join(e(x) for x in signature.splitlines())}</p>
+  <!--LOGO-->
   {f'<p style="font-size:11px;color:#666;white-space:pre-wrap">{e(footer)}</p>' if footer else ''}
 </div>"""
+    logo_cid = make_msgid(domain="logo.local")[1:-1] if logo else None
+    if logo:
+        html_body = html_body.replace("<!--LOGO-->",
+                                      f'<img src="cid:{logo_cid}" alt="{e(company)}" style="height:48px;max-width:220px">')
     msg.add_alternative(html_body, subtype="html")
+    if logo:
+        with open(logo, "rb") as fh:
+            sub = "png" if logo.lower().endswith(".png") else "jpeg"
+            msg.get_body(("html",)).add_related(fh.read(), "image", sub, cid=f"<{logo_cid}>")
 
     # ---------- attachments (not when sent as a NAS link) ----------
     for a in ([] if share else attachments):
