@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}First-time Setup{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h2>First-time Setup</h2>
+  <p>No admin user exists yet. Create the admin login now. This page disappears once the admin is created.</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Admin username <input name="username" required value="{{ form.get('username', '') }}" autocomplete="username"></label>
+    <label>Full name <input name="full_name" required value="{{ form.get('full_name', '') }}"></label>
+    <label>Official email <input name="email" type="email" required value="{{ form.get('email', '') }}"></label>
+    <label>Password (min 8 characters) <input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+    <label>Repeat password <input name="again" type="password" required minlength="8" autocomplete="new-password"></label>
+    <button class="btn primary">Create admin</button>
+  </form>
+</div>
+{% endblock %}

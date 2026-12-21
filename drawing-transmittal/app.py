@@ -204,6 +204,45 @@ def load_user_and_check_csrf():
         token = request.form.get("csrf_token", "")
         if not token or token != session.get("csrf_token"):
             abort(400, "Form expired. Go back, refresh the page and try again.")
+    # Fresh install with no admin yet (e.g. on the NAS): send everyone to the one-time setup page
+    if request.endpoint not in ("first_setup", "static") and not admin_exists():
+        return redirect(url_for("first_setup"))
+
+
+def admin_exists():
+    return get_db().execute("SELECT 1 FROM users WHERE role='admin' LIMIT 1").fetchone() is not None
+
+
+@app.route("/setup", methods=["GET", "POST"])
+def first_setup():
+    """Create the first admin from the browser. Works only while no admin exists."""
+    if admin_exists():
+        return redirect(url_for("login"))
+    f = request.form
+    if request.method == "POST":
+        username = f.get("username", "").strip().lower()
+        full_name, email, pw = f.get("full_name", "").strip(), f.get("email", "").strip(), f.get("password", "")
+        errors = []
+        if not re.match(r"^[a-z0-9._-]{3,30}$", username):
+            errors.append("Username: 3 to 30 characters, letters, numbers, dot, dash or underscore.")
+        if not full_name:
+            errors.append("Full name is required.")
+        if not EMAIL_RE.match(email):
+            errors.append("Valid email is required.")
+        if len(pw) < 8 or pw != f.get("again", ""):
+            errors.append("Password must be at least 8 characters and both entries must match.")
+        if not errors:
+            db = get_db()
+            db.execute("""INSERT INTO users(username, full_name, email, password_hash, role, region, active, created_at)
+                          VALUES (?,?,?,?, 'admin', NULL, 1, ?)""",
+                       (username, full_name, email, generate_password_hash(pw), now()))
+            db.commit()
+            audit("first admin created", details=username, user_id=None)
+            flash("Admin created. Log in now.", "ok")
+            return redirect(url_for("login"))
+        for e in errors:
+            flash(e, "error")
+    return render_template("setup.html", form=f)
 
 
 def csrf_token():

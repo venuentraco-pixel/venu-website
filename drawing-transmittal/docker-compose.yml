@@ -1,0 +1,15 @@
+# Synology Container Manager > Project > Create
+#   Path: the folder that contains this file (e.g. /volume1/docker/transmittal)
+#   Source: use existing docker-compose.yml
+services:
+  transmittal:
+    build: .
+    image: drawing-transmittal:latest
+    container_name: drawing-transmittal
+    restart: unless-stopped
+    ports:
+      # LEFT number = port users type in the browser (http://NAS-IP:8085). Change it if 8085 is already used.
+      - "8085:8080"
+    volumes:
+      # Live data (database, drawings, keys). Back up this folder with Hyper Backup.
+      - ./data:/data

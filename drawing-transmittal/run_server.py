@@ -36,7 +36,10 @@ if __name__ == "__main__":
     finally:
         probe.close()
     print(f"Drawing Transmittal server running.")
-    print(f"  On this PC      : http://localhost:{PORT}")
-    print(f"  From other PCs  : http://{lan_ip()}:{PORT}")
+    if os.environ.get("TRANSMITTAL_IN_DOCKER"):
+        print("  Running in a container. Open http://<NAS-IP>:<port set in docker-compose.yml, default 8085>")
+    else:
+        print(f"  On this PC      : http://localhost:{PORT}")
+        print(f"  From other PCs  : http://{lan_ip()}:{PORT}")
     print("Keep this window open. Press Ctrl+C to stop.")
     serve(app, host=HOST, port=PORT, threads=8, max_request_body_size=1024 * 1024 * 1024)

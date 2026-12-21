@@ -33,7 +33,7 @@ A small office web app to control drawings going to external parties
 
 ---
 
-## Setup (step by step, Windows office PC)
+## Option A: Setup on a Windows office PC (step by step)
 
 Use one PC that stays on during office hours (or a small server). All engineers open the app in a browser from their own PCs on the office network.
 
@@ -126,6 +126,41 @@ external party by phone, not in the same mail.
 
 ---
 
+## Option B: Install on a Synology NAS (Container Manager)
+
+Better than an office PC: the NAS is on 24x7, and VPN users who connect to the NAS can reach it.
+
+**Check first:** DSM > Package Center > search **Container Manager**. If it can be installed, the NAS is supported
+(most "+" models are; most "j" models are not). DSM 7.2 or newer is assumed.
+
+1. **Install Container Manager** from Package Center. This creates a shared folder named `docker`.
+2. **Copy the app:** in File Station, create the folder `docker/transmittal`. Upload all files of the extracted ZIP into it,
+   so that `docker/transmittal/Dockerfile` and `docker/transmittal/docker-compose.yml` exist.
+3. **Create the project:** Container Manager > **Project** > **Create**
+   - Project name: `drawing-transmittal`
+   - Path: `/docker/transmittal`
+   - Source: **Use existing docker-compose.yml** > Next > (skip Web Station portal) > Done
+   - The NAS downloads Python and the libraries and builds the app (needs internet, 3 to 10 minutes the first time).
+4. **Open the app:** `http://<NAS-IP>:8085`. The first visit shows **First-time Setup**: create the admin there.
+   Do this immediately after starting, because whoever opens it first creates the admin.
+5. **DSM firewall** (only if it is enabled): Control Panel > Security > Firewall > allow TCP port **8085**.
+6. **Backup:** add `docker/transmittal/data` to Hyper Backup. It holds the database, drawings and key files.
+7. Then do the configuration in step 5 of Option A (settings, users, mail test).
+
+Port: if 8085 is already used on the NAS, change the left number in `docker-compose.yml` (for example `"8095:8080"`),
+then in Container Manager stop the project, **Build** it and start it again.
+
+**Moving from the office PC to the NAS:** stop the app on the PC, copy the PC's whole `data` folder
+(transmittal.db, uploads, and both `.key` files) into `docker/transmittal/data` on the NAS, then create/start the project.
+All users, transmittals and saved passwords move with it.
+
+**Updating the app later:** upload the new files over the old ones (never delete the `data` folder),
+then Container Manager > Project > drawing-transmittal > Action > **Build**, and start it.
+
+**Large files on the same NAS:** in Settings > Large files, use the NAS's own LAN address, for example `https://192.168.x.x:5001`.
+
+---
+
 ## Data, backup and security
 
 - All live data is in the `data` folder: `transmittal.db` (database), `uploads` (drawings), and two key files.
@@ -152,5 +187,6 @@ external party by phone, not in the same mail.
 | `tests/test_workflow.py` | End-to-end test with a dummy mail server and a mock NAS (`pip install aiosmtpd`) |
 | `schema.sql` | Database tables |
 | `setup.bat` | One-time setup on the server PC |
+| `Dockerfile`, `docker-compose.yml` | Install on a Synology NAS (Container Manager) or any Docker host |
 | `run_server.py` / `start_server.bat` | Start the server on the office network |
 | `templates/`, `static/` | Screens and styling |
