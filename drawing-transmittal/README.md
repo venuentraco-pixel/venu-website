@@ -61,30 +61,35 @@ Notes for Gmail:
 1. Download Python 3.12 or newer from python.org.
 2. During install, tick **"Add Python to PATH"**.
 
-### 3. Copy the app and install
+### 3. Copy the app and run setup (one time)
 
-Copy the `drawing-transmittal` folder to the server PC, for example `D:\DrawingTransmittal`. Then open Command Prompt:
-
-```
-cd /d D:\DrawingTransmittal
-python -m venv venv
-venv\Scripts\activate
-pip install -r requirements.txt
-python app.py init
-```
-
-`init` creates the database and asks for the first admin username and password.
+1. Copy the ZIP to the server PC and **extract it fully** (right-click > Extract All), for example to `D:\DrawingTransmittal`.
+   Do not run anything from inside the ZIP window.
+2. Double-click **`setup.bat`**. It checks Python, creates the `venv` folder, downloads the libraries (needs internet)
+   and asks for the first admin username and password.
+3. Wait for **SETUP COMPLETE**.
 
 ### 4. Start the server
 
-Double-click `start_server.bat`. It shows something like:
+Double-click **`start_server.bat`**. The window must stay open and show:
 
 ```
-Drawing Transmittal server running. Open http://192.168.1.20:8080 from office computers.
+Drawing Transmittal server running.
+  On this PC      : http://localhost:8080
+  From other PCs  : http://192.168.x.x:8080
 ```
 
-If Windows Firewall asks, allow access on **Private networks**.
+Closing this window stops the app. If the window shows `[ERROR]`, read the message; it says what to do.
+
+If other PCs cannot open the app but `localhost` works on the server PC, allow port 8080 in Windows Firewall.
+Run Command Prompt **as administrator** and paste:
+
+```
+netsh advfirewall firewall add rule name="Drawing Transmittal 8080" dir=in action=allow protocol=TCP localport=8080 profile=private,domain
+```
+
 To start automatically after reboot, add `start_server.bat` in Windows Task Scheduler ("At startup").
+Ask IT to reserve the server PC's IP address on the router, so the address does not change.
 
 ### 5. First-time configuration (as admin)
 
@@ -146,5 +151,6 @@ external party by phone, not in the same mail.
 | `nas.py` | Uploads large transmittals to the Synology NAS and creates the share link |
 | `tests/test_workflow.py` | End-to-end test with a dummy mail server and a mock NAS (`pip install aiosmtpd`) |
 | `schema.sql` | Database tables |
+| `setup.bat` | One-time setup on the server PC |
 | `run_server.py` / `start_server.bat` | Start the server on the office network |
 | `templates/`, `static/` | Screens and styling |
