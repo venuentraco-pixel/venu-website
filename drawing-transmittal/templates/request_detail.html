@@ -35,7 +35,8 @@
 
   <h3>Drawings ({{ drawings|length }})</h3>
   <table class="grid">
-    <thead><tr><th>Sl</th><th>Drawing No</th><th>Rev</th><th>Title</th><th>Earlier issues of this drawing</th></tr></thead>
+    <thead><tr><th>Sl</th><th>Drawing No</th><th>Rev</th><th>Title</th><th>Earlier issues of this drawing</th>
+      {% if req.status == 'sent' %}<th>Customer status</th>{% endif %}</tr></thead>
     <tbody>
     {% for d in drawings %}
       <tr>
@@ -47,10 +48,38 @@
               (<a href="{{ url_for('view_request', req_id=p.id) }}">{{ p.tr_no }}</a>){% if same %} - SAME REVISION SENT BEFORE{% endif %}</div>
           {% else %}<span class="muted">First issue</span>{% endfor %}
         </td>
+        {% if req.status == 'sent' %}{% set a = customer_status(d.drawing_no, d.revision) %}
+        <td>{% if a %}<span class="status {{ 'sent' if a.status != 'rejected' else 'rejected' }}">{{ APPROVAL_LABEL[a.status] }}</span>
+            <small class="muted">{{ a.approval_date }}{% if a.file_stored %} - <a href="{{ url_for('approval_file', ca_id=a.id) }}">customer reply</a>{% endif %}</small>
+            {% if a.remarks %}<div class="small muted">{{ a.remarks }}</div>{% endif %}
+          {% else %}<span class="status pending">awaiting reply</span>{% endif %}</td>{% endif %}
       </tr>
     {% endfor %}
     </tbody>
   </table>
+
+  {% if can_record_reply(req) %}
+  <details class="approve" style="margin:10px 0">
+    <summary><b>Record customer reply</b> (needed before production / department release)</summary>
+    <form method="post" action="{{ url_for('customer_reply', req_id=req.id) }}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <table class="grid">
+        <thead><tr><th>Drawing No</th><th>Rev</th><th>Customer status</th></tr></thead>
+        <tbody>{% for d in drawings %}
+          <tr><td>{{ d.drawing_no }}</td><td class="c">{{ d.revision }}</td>
+            <td><select name="status_{{ d.id }}"><option value="">-- no change --</option>
+              {% for k, v in APPROVAL_LABEL.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></td></tr>
+        {% endfor %}</tbody>
+      </table>
+      <div class="row">
+        <label>Date of customer reply <input type="date" name="approval_date" required></label>
+        <label>Customer mail / marked-up drawing (PDF, EML, MSG, image) <input type="file" name="reply_file"></label>
+      </div>
+      <label>Remarks (e.g. customer comments to incorporate) <input name="remarks"></label>
+      <button class="btn primary">Save customer reply</button>
+    </form>
+  </details>
+  {% endif %}
 
   <h3>Attachments ({{ attachments|length }}, {{ '%.1f'|format(attachments|sum(attribute='size') / 1048576) }} MB)
     {% if req.delivery == 'link' %}<span class="status pending">sent as NAS download link</span>{% endif %}</h3>

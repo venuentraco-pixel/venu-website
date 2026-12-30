@@ -18,6 +18,41 @@ A small office web app to control drawings going to external parties
 - Body: message, transmittal number, project, purpose, a drawing table (Sl / Drawing No / Rev / Title), lead's signature and the company disclaimer
 - Attachments: the uploaded files with their original names
 
+## Design output door (internal releases)
+
+Besides customer transmittals, the app releases design output inside the company. Every release gets a number,
+goes through a named releaser, and each receiving department acknowledges in the app.
+
+| Release | No. | Goes to | Allowed after | Released by (set per person in Users) |
+|---|---|---|---|---|
+| Production drawing release | PR-KER-2027-0001 | Production; BO items to Purchase **after Production acknowledges** | Customer approval of every drawing revision | People with "Can release production drawings" (e.g. Sayan, Venugopalan) |
+| Quantity variation sheet | QV-... | Projects/Sales | Customer approval | People with "Can release QVS" |
+| Approved drawings to departments | CR-... | Departments selected (QC, Stores, Site ...) | Customer approval | People with "Can release customer-approved drawings" (e.g. Sudipto, Venugopalan) |
+
+How it works:
+
+1. **Customer reply:** on a sent customer transmittal, the lead (or admin) clicks **Record customer reply**, selects
+   Approved / Approved with comments / Rejected for each drawing, enters the date and attaches the customer's mail.
+2. **New release:** the engineer opens **New Release**, chooses the type, lists drawings (production: tick "BO" for
+   bought-out items) and attaches files (production: BO drawings / BO list in the separate BO field).
+3. **Gate:** the release button works only when every drawing revision has customer approval. The admin (HoD) can
+   **allow an early release** with a written reason; it is then shown in red to everyone as
+   "Released before customer approval".
+4. **Release:** the releaser checks and releases. Receiving department users get a mail (if the notification mailbox
+   is set) and see it in their **Inbox**.
+5. **Acknowledge:** each department clicks **Received and accepted** or **Raise a query**. For production releases,
+   Purchase receives the BO drawings only after Production acknowledges, and Purchase sees only the BO items.
+6. **Revision control:** when a new revision is released to Production, the older released revision is marked
+   **SUPERSEDED** and Production is told to withdraw old prints. The **Drawing Register** shows the current
+   production revision of every drawing.
+7. **Follow-up:** **Pending Acks** lists every release not yet acknowledged, with days open.
+
+Setup for this:
+- **Users:** create department users (role "department user", choose the department; set a region if, for example,
+  Kerala production should see only Kerala releases). Tick release authority for the named releasers.
+- **Settings > Internal releases:** departments list, app address (for links in mails), and a notification mailbox
+  (for example design@entracogroup.com and its password) for automatic mails.
+
 ## Built-in checks
 
 | Check | Why |
@@ -184,7 +219,9 @@ then Container Manager > Project > drawing-transmittal > Action > **Build**, and
 | `app.py` | Main application (screens, rules, approval flow) |
 | `mailer.py` | Builds the mail and sends it through SMTP |
 | `nas.py` | Uploads large transmittals to the Synology NAS and creates the share link |
+| `releases.py` | Design output door: customer approval record, internal releases, acknowledgments, drawing register |
 | `tests/test_workflow.py` | End-to-end test with a dummy mail server and a mock NAS (`pip install aiosmtpd`) |
+| `tests/test_releases.py` | End-to-end test of the internal release workflow |
 | `schema.sql` | Database tables |
 | `setup.bat` | One-time setup on the server PC |
 | `Dockerfile`, `docker-compose.yml` | Install on a Synology NAS (Container Manager) or any Docker host |

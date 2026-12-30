@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Releases{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="head-row"><h2>Internal Releases</h2>
+    {% if me.role in ('engineer', 'lead', 'admin') %}<a class="btn primary" href="{{ url_for('release_new') }}">+ New Release</a>{% endif %}</div>
+  <form method="get" class="filters">
+    <input name="q" value="{{ args.get('q', '') }}" placeholder="Search release no, project, drawing no">
+    <select name="type"><option value="">All types</option>
+      {% for k, v in RTYPES.items() %}<option value="{{ k }}" {% if args.get('type') == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select>
+    <select name="status"><option value="">All status</option>
+      {% for st in ['pending', 'released', 'rejected', 'withdrawn'] %}<option {% if args.get('status') == st %}selected{% endif %}>{{ st }}</option>{% endfor %}</select>
+    <button class="btn">Filter</button>
+  </form>
+  <table class="grid small">
+    <thead><tr><th>Release No</th><th>Type</th><th>Project</th><th>Dwgs</th><th>Prepared By</th><th>Released By</th><th>Released</th><th>Status</th><th>Acknowledgments</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr><td><a href="{{ url_for('release_view', rel_id=r.id) }}">{{ r.rel_no }}</a>{% if r.override_reason %} <span class="warn" title="Released before customer approval">!</span>{% endif %}</td>
+        <td>{{ RTYPES[r.rtype] }}</td><td>{{ r.project }}</td><td class="c">{{ r.n_drawings }}</td>
+        <td>{{ r.creator_name }}</td><td>{{ r.releaser_name or '' }}</td><td>{{ (r.released_at or '')[:10] }}</td>
+        <td><span class="status {{ 'sent' if r.status == 'released' else r.status }}">{{ r.status }}</span></td>
+        <td>{{ (r.ack_summary or '')|replace('waiting', 'waiting for Production') }}</td></tr>
+    {% else %}<tr><td colspan="9" class="muted">No releases.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

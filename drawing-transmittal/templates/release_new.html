@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}New Release{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>New Internal Release</h2>
+  <div class="tabs">
+    {% for k, label in RTYPES.items() %}
+      <a href="{{ url_for('release_new', type=k) }}" class="tab {% if k == rtype %}active{% endif %}">{{ label }}</a>
+    {% endfor %}
+  </div>
+  <p class="muted">
+    {% if rtype == 'production' %}
+      Goes to <b>Production</b>. Drawings marked <b>BO item</b> and the BO files go to <b>Purchase</b> automatically,
+      only after Production acknowledges.
+    {% elif rtype == 'qvs' %}
+      Quantity variation sheet to <b>Projects/Sales</b>. List the drawings it is based on.
+    {% else %}
+      Customer-approved drawings to the departments you select.
+    {% endif %}
+    All drawing revisions must have customer approval recorded before release.
+  </p>
+
+  <form method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="type" value="{{ rtype }}">
+    <fieldset>
+      <legend>1. Project</legend>
+      <div class="row">
+        <label>Project name / Job no * <input name="project" required value="{{ form.get('project', '') }}"></label>
+        {% if me.role == 'admin' %}
+        <label>Region
+          <select name="region">{% for r in regions %}<option {% if r == region %}selected{% endif %}>{{ r }}</option>{% endfor %}</select>
+        </label>
+        {% endif %}
+      </div>
+      <label>Notes for the receiving team (optional)
+        <textarea name="notes" rows="2">{{ form.get('notes', '') }}</textarea></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>2. Drawing list</legend>
+      <table class="grid" id="dwgtable">
+        <thead><tr><th>Drawing No *</th><th style="width:90px">Rev *</th><th>Title</th>
+          {% if rtype == 'production' %}<th style="width:110px">BO item?</th>{% endif %}<th></th></tr></thead>
+        <tbody>
+        {% for d in drawings %}
+          <tr>
+            <td><input name="dwg_no" value="{{ d.drawing_no or '' }}"></td>
+            <td><input name="dwg_rev" value="{{ d.revision or '' }}"></td>
+            <td><input name="dwg_title" value="{{ d.title or '' }}"></td>
+            {% if rtype == 'production' %}
+            <td><select name="dwg_bo"><option value="0">No</option><option value="1" {% if d.is_bo %}selected{% endif %}>Yes - BO</option></select></td>
+            {% else %}<input type="hidden" name="dwg_bo" value="0">{% endif %}
+            <td><button type="button" class="link" onclick="delRow(this)">Remove</button></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <button type="button" class="btn" onclick="addRow()">+ Add drawing</button>
+    </fieldset>
+
+    {% if rtype == 'circulation' %}
+    <fieldset>
+      <legend>3. Departments</legend>
+      {% for d in depts %}
+        <label class="check"><input type="checkbox" name="departments" value="{{ d }}" {% if d in sel_depts %}checked{% endif %}> {{ d }}</label>
+      {% endfor %}
+    </fieldset>
+    {% endif %}
+
+    <fieldset>
+      <legend>{{ '4' if rtype == 'circulation' else '3' }}. Files</legend>
+      <label>{% if rtype == 'qvs' %}Quantity variation sheet and supporting files{% elif rtype == 'production' %}Production drawings (in-house items){% else %}Approved drawings{% endif %}
+        <input type="file" name="files" multiple></label>
+      {% if rtype == 'production' %}
+      <label>BO item drawings / BO list (only these go to Purchase)
+        <input type="file" name="bo_files" multiple></label>
+      {% endif %}
+      <p class="muted">Allowed: {{ allowed|join(', ') }}.</p>
+    </fieldset>
+
+    <button class="btn primary">Submit for release</button>
+  </form>
+</div>
+<script>
+function addRow() {
+  const tb = document.querySelector('#dwgtable tbody');
+  const tr = tb.rows[0].cloneNode(true);
+  tr.querySelectorAll('input:not([type=hidden])').forEach(i => i.value = '');
+  tr.querySelectorAll('select').forEach(s => s.selectedIndex = 0);
+  tb.appendChild(tr);
+}
+function delRow(btn) {
+  const tb = document.querySelector('#dwgtable tbody');
+  if (tb.rows.length > 1) btn.closest('tr').remove();
+  else btn.closest('tr').querySelectorAll('input:not([type=hidden])').forEach(i => i.value = '');
+}
+</script>
+{% endblock %}

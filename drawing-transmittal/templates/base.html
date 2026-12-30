@@ -13,10 +13,19 @@
     <span class="appname">Drawing Transmittal</span></a></div>
   {% if me %}
   <nav>
-    <a href="{{ url_for('dashboard') }}">Dashboard{% if pending_count %} <span class="badge">{{ pending_count }}</span>{% endif %}</a>
+    {% if me.role == 'dept' %}
+      <a href="{{ url_for('dept_inbox') }}">Inbox{% if ack_count %} <span class="badge">{{ ack_count }}</span>{% endif %}</a>
+      <a href="{{ url_for('drawing_register') }}">Drawing Register</a>
+    {% else %}
+    <a href="{{ url_for('dashboard') }}">Dashboard{% if pending_count or rel_to_release_count %} <span class="badge">{{ pending_count + rel_to_release_count }}</span>{% endif %}</a>
     {% if me.role in ('engineer', 'lead') %}<a href="{{ url_for('new_request') }}">New Transmittal</a>{% endif %}
-    <a href="{{ url_for('register') }}">Register</a>
+    {% if me.role in ('engineer', 'lead', 'admin') %}<a href="{{ url_for('release_new') }}">New Release</a>{% endif %}
+    <a href="{{ url_for('register') }}">Customer Register</a>
+    <a href="{{ url_for('releases_list') }}">Releases</a>
+    <a href="{{ url_for('drawing_register') }}">Drawing Register</a>
+    {% if me.role in ('admin', 'lead') or can_release_any %}<a href="{{ url_for('acks_pending') }}">Pending Acks</a>{% endif %}
     {% if me.role == 'lead' %}<a href="{{ url_for('my_mail') }}">My Mail Login</a>{% endif %}
+    {% endif %}
     {% if me.role == 'admin' %}
       <a href="{{ url_for('admin_users') }}">Users</a>
       <a href="{{ url_for('admin_settings') }}">Settings</a>
@@ -24,7 +33,7 @@
     {% endif %}
   </nav>
   <div class="who">
-    {{ me.full_name }} <small>({{ me.role }}{% if me.region %}, {{ me.region }}{% endif %})</small>
+    {{ me.full_name }} <small>({{ me.department if me.role == 'dept' else me.role }}{% if me.region %}, {{ me.region }}{% endif %})</small>
     <a href="{{ url_for('change_password') }}">Password</a>
     <form method="post" action="{{ url_for('logout') }}" class="inline">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

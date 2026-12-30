@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Inbox{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>{{ me.department }} - Releases from Design{% if me.region %} ({{ me.region }}){% endif %}</h2>
+  <p class="muted">Open each release, download the files and click <b>Received and accepted</b>, or raise a query.
+    {% if me.department == 'Purchase' %}You receive bought-out (BO) item drawings after Production has acknowledged the release.{% endif %}</p>
+  <table class="grid">
+    <thead><tr><th>Release No</th><th>Type</th><th>Project</th><th>Released by</th><th>Received</th><th>Your status</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr><td><a href="{{ url_for('release_view', rel_id=r.id) }}">{{ r.rel_no }}</a>{% if r.supersede_note %} <span class="warn">REV CHANGE</span>{% endif %}</td>
+        <td>{{ RTYPES[r.rtype] }}</td><td>{{ r.project }}</td><td>{{ r.releaser_name or '' }}</td><td>{{ (r.opened_at or '')[:16] }}</td>
+        <td><span class="status {{ {'acknowledged':'sent','query':'rejected','pending':'pending'}[r.ack_status] }}">{{ r.ack_status }}</span></td></tr>
+    {% else %}<tr><td colspan="6" class="muted">Nothing received yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <p><a href="{{ url_for('drawing_register') }}">Check the current revision of any drawing</a></p>
+</div>
+{% endblock %}

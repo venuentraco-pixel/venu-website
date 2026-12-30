@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Drawing Register{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Drawing Status Register</h2>
+  <form method="get" class="filters">
+    <input name="q" value="{{ q }}" placeholder="Search drawing no or project">
+    <button class="btn">Search</button>
+  </form>
+  <p class="muted">Current revision status of each drawing. <b>Production current rev</b> is the only revision to be used on the shop floor.</p>
+  <table class="grid small">
+    <thead><tr><th>Drawing No</th><th>Project</th><th>Last sent to customer</th><th>Customer status</th>
+      <th>Production current rev</th><th>Production ack</th><th>Superseded revs</th></tr></thead>
+    <tbody>
+    {% for l in lines %}
+      <tr>
+        <td><b>{{ l.no }}</b>{% if l.is_bo %} <small class="muted">BO</small>{% endif %}</td>
+        <td>{{ l.project }}</td>
+        <td>{% if l.sent %}Rev {{ l.sent.revision }} - {% if me.role != 'dept' %}<a href="{{ url_for('view_request', req_id=l.sent.id) }}">{{ l.sent.tr_no }}</a>{% else %}{{ l.sent.tr_no }}{% endif %}
+            <small class="muted">{{ (l.sent.sent_at or '')[:10] }}</small>{% else %}-{% endif %}</td>
+        <td>{% if l.appr %}<span class="status {{ 'sent' if l.appr.status != 'rejected' else 'rejected' }}">{{ APPROVAL_LABEL[l.appr.status] }}</span>
+            <small class="muted">{{ l.appr.approval_date }}</small>{% elif l.sent %}<span class="status pending">awaiting reply</span>{% else %}-{% endif %}</td>
+        <td>{% if l.prod %}<b>Rev {{ l.prod.revision }}</b> - <a href="{{ url_for('release_view', rel_id=l.prod.id) }}">{{ l.prod.rel_no }}</a>
+            <small class="muted">{{ (l.prod.released_at or '')[:10] }}</small>{% else %}<span class="muted">not released</span>{% endif %}</td>
+        <td>{% if l.prod %}{{ l.prod.ack or '-' }}{% endif %}</td>
+        <td>{% if l.superseded %}<span class="warn">{{ l.superseded|join(', ') }}</span>{% endif %}</td>
+      </tr>
+    {% else %}<tr><td colspan="7" class="muted">No drawings found.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -68,8 +68,14 @@ DEFAULT_SETTINGS = {
     "nas_link_password": "",
     "nas_verify_cert": "1",
     "nas_max_mb": "500",
+    # Design output door (internal releases)
+    "departments": "Production,Purchase,Projects/Sales,QC,Stores,Site",
+    "internal_max_mb": "500",
+    "app_url": "",                  # e.g. http://192.168.220.35:8080, used for links in notification mails
+    "notify_email": "",             # mailbox that sends internal notification mails (e.g. design@...)
+    "notify_password_enc": "",
 }
-SECRET_SETTINGS = ("nas_password_enc", "logo_file")   # not saved from the settings text form
+SECRET_SETTINGS = ("nas_password_enc", "logo_file", "notify_password_enc")   # not saved from the settings text form
 LOGO_EXT = ("png", "jpg", "jpeg")
 
 EMAIL_RE = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
@@ -136,6 +142,9 @@ def init_db():
         db.executescript(f.read())
     for k, v in DEFAULT_SETTINGS.items():
         db.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (k, v))
+    migrate_users_table(db)
+    if "release_id" not in {r[1] for r in db.execute("PRAGMA table_info(audit)")}:
+        db.execute("ALTER TABLE audit ADD COLUMN release_id INTEGER")
     cols = {r[1] for r in db.execute("PRAGMA table_info(requests)")}
     for col, decl in (("delivery", "TEXT NOT NULL DEFAULT 'attach'"), ("share_url", "TEXT"),
                       ("share_expires", "TEXT")):
@@ -143,6 +152,28 @@ def init_db():
             db.execute(f"ALTER TABLE requests ADD COLUMN {col} {decl}")
     db.commit()
     db.close()
+
+
+def migrate_users_table(db):
+    """Older installs: allow role 'dept' and add department / release permission columns."""
+    sql = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").fetchone()[0]
+    if "'dept'" in sql:
+        return
+    cols = [r[1] for r in db.execute("PRAGMA table_info(users)")]
+    db.commit()
+    db.execute("PRAGMA foreign_keys = OFF")
+    db.execute("""CREATE TABLE users_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, full_name TEXT NOT NULL,
+        email TEXT NOT NULL, password_hash TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('engineer', 'lead', 'admin', 'dept')),
+        region TEXT, designation TEXT, department TEXT, release_perms TEXT, smtp_password_enc TEXT,
+        active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)""")
+    keep = ", ".join(c for c in cols if c not in ("department", "release_perms"))
+    db.execute(f"INSERT INTO users_new ({keep}) SELECT {keep} FROM users")
+    db.execute("DROP TABLE users")
+    db.execute("ALTER TABLE users_new RENAME TO users")
+    db.commit()
+    db.execute("PRAGMA foreign_keys = ON")
 
 
 def now():
@@ -159,6 +190,11 @@ def get_settings():
 def regions_list(settings=None):
     s = settings or get_settings()
     return [r.strip() for r in s["regions"].split(",") if r.strip()]
+
+
+def departments_list(settings=None):
+    s = settings or get_settings()
+    return [d.strip() for d in s["departments"].split(",") if d.strip()]
 
 
 def region_code(region):
@@ -379,6 +415,8 @@ def visible_requests_sql():
 @app.route("/")
 @login_required()
 def dashboard():
+    if g.user["role"] == "dept":
+        return redirect(url_for("dept_inbox"))
     db = get_db()
     where, params = visible_requests_sql()
     base = f"""SELECT r.*, u.full_name AS engineer_name,
@@ -852,6 +890,8 @@ def admin_user_form(user_id=None):
         role, region, designation = f.get("role"), f.get("region", "").strip(), f.get("designation", "").strip()
         password = f.get("password", "")
         active = 1 if f.get("active") == "1" else 0
+        department = f.get("department", "").strip() if role == "dept" else ""
+        perms = ",".join(p for p in ("production", "qvs", "circulation") if f.get("perm_" + p) == "1")
         errors = []
         if not re.match(r"^[a-z0-9._-]{3,30}$", username):
             errors.append("Username: 3 to 30 characters, letters, numbers, dot, dash or underscore.")
@@ -859,10 +899,14 @@ def admin_user_form(user_id=None):
             errors.append("Full name is required.")
         if not EMAIL_RE.match(email):
             errors.append("Valid email is required.")
-        if role not in ("engineer", "lead", "admin"):
+        if role not in ("engineer", "lead", "admin", "dept"):
             errors.append("Select a role.")
         if role in ("engineer", "lead") and region not in regions_list():
             errors.append("Engineers and leads must have a region.")
+        if role == "dept" and department not in departments_list():
+            errors.append("Department users must have a department.")
+        if role == "dept" and region and region not in regions_list():
+            errors.append("Unknown region.")
         if (not user and len(password) < 8) or (password and len(password) < 8):
             errors.append("Password must be at least 8 characters.")
         dup = db.execute("SELECT id FROM users WHERE username=? AND id<>?", (username, user_id or 0)).fetchone()
@@ -871,26 +915,29 @@ def admin_user_form(user_id=None):
         if errors:
             for e in errors:
                 flash(e, "error")
-            return render_template("admin_user_form.html", user=f, is_new=user is None, regions=regions_list())
+            return render_template("admin_user_form.html", user=f, is_new=user is None, regions=regions_list(),
+                                   departments=departments_list())
         if user:
-            db.execute("""UPDATE users SET username=?, full_name=?, email=?, role=?, region=?, designation=?, active=?
-                          WHERE id=?""", (username, full_name, email, role, region, designation, active, user_id))
+            db.execute("""UPDATE users SET username=?, full_name=?, email=?, role=?, region=?, designation=?, active=?,
+                          department=?, release_perms=? WHERE id=?""",
+                       (username, full_name, email, role, region, designation, active, department, perms, user_id))
             if email != user["email"]:
                 db.execute("UPDATE users SET smtp_password_enc=NULL WHERE id=?", (user_id,))
             if password:
                 db.execute("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(password), user_id))
-            audit("user updated", details=f"{username} ({role}, {region}){' password reset' if password else ''}")
+            audit("user updated", details=f"{username} ({role}, {region or department}, release: {perms or '-'})"
+                                          f"{' password reset' if password else ''}")
         else:
             db.execute("""INSERT INTO users(username, full_name, email, password_hash, role, region, designation,
-                          active, created_at) VALUES (?,?,?,?,?,?,?,?,?)""",
+                          active, created_at, department, release_perms) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                        (username, full_name, email, generate_password_hash(password), role, region, designation,
-                        active, now()))
-            audit("user created", details=f"{username} ({role}, {region})")
+                        active, now(), department, perms))
+            audit("user created", details=f"{username} ({role}, {region or department}, release: {perms or '-'})")
         db.commit()
         flash("User saved.", "ok")
         return redirect(url_for("admin_users"))
     return render_template("admin_user_form.html", user=user or {"active": 1}, is_new=user is None,
-                           regions=regions_list())
+                           regions=regions_list(), departments=departments_list())
 
 
 @app.route("/admin/settings", methods=["GET", "POST"])
@@ -909,6 +956,8 @@ def admin_settings():
                        (key, val))
         if f.get("nas_password"):
             db.execute("UPDATE settings SET value=? WHERE key='nas_password_enc'", (encrypt(f["nas_password"]),))
+        if f.get("notify_password"):
+            db.execute("UPDATE settings SET value=? WHERE key='notify_password_enc'", (encrypt(f["notify_password"]),))
         # Company logo
         up = request.files.get("logo")
         if f.get("remove_logo") == "1":
@@ -988,6 +1037,13 @@ def not_found(_e):
 @app.errorhandler(413)
 def too_large(_e):
     return render_template("error.html", message="Upload is too large."), 413
+
+
+# ----------------------------------------------------------------------------
+# Design output door: internal releases (production, BO/purchase, QVS, circulation)
+# ----------------------------------------------------------------------------
+import releases  # noqa: E402
+releases.register(sys.modules[__name__])
 
 
 # ----------------------------------------------------------------------------

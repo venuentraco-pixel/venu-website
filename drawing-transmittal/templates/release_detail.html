@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}{{ rel.rel_no }}{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="head-row">
+    <h2>{{ rel.rel_no }} <span class="status {{ 'sent' if rel.status == 'released' else rel.status }}">{{ rel.status }}</span>
+      <small class="muted">{{ RTYPES[rel.rtype] }}</small></h2>
+    {% if rel.created_by == me.id and rel.status == 'pending' %}
+      <form method="post" action="{{ url_for('release_withdraw', rel_id=rel.id) }}" class="inline" onsubmit="return confirm('Withdraw?')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn">Withdraw</button></form>
+    {% endif %}
+  </div>
+
+  {% if rel.override_reason %}
+    <div class="flash error"><b>RELEASED BEFORE CUSTOMER APPROVAL</b> - allowed by {{ rel.override_name }} on {{ rel.override_at }}.
+      Reason: {{ rel.override_reason }}</div>
+  {% endif %}
+  {% if rel.supersede_note %}
+    <div class="flash error"><b>Revision change:</b><br>{{ rel.supersede_note|replace('\n', '<br>'|safe) }}</div>
+  {% endif %}
+  {% if rel.status == 'rejected' %}<div class="flash error"><b>Returned by {{ rel.releaser_name }}:</b> {{ rel.release_remarks }}</div>{% endif %}
+  {% if rel.status == 'released' %}<div class="flash ok">Released by {{ rel.releaser_name }} on {{ rel.released_at }}.
+    {% if rel.release_remarks %}Remarks: {{ rel.release_remarks }}{% endif %}</div>{% endif %}
+  {% if pview %}<div class="flash ok">You are seeing only the <b>bought-out (BO) items</b> of this release.</div>{% endif %}
+
+  <table class="info">
+    <tr><th>Project</th><td>{{ rel.project }}</td><th>Region</th><td>{{ rel.region }}</td></tr>
+    <tr><th>Prepared by</th><td>{{ rel.creator_name }}</td><th>Submitted</th><td>{{ rel.created_at }}</td></tr>
+    {% if rel.rtype == 'circulation' %}<tr><th>Departments</th><td colspan="3">{{ rel.departments|replace(',', ', ') }}</td></tr>{% endif %}
+    {% if rel.notes %}<tr><th>Notes</th><td colspan="3" class="pre">{{ rel.notes }}</td></tr>{% endif %}
+  </table>
+
+  <h3>Drawings ({{ drawings|length }})</h3>
+  <table class="grid">
+    <thead><tr><th>Sl</th><th>Drawing No</th><th>Rev</th><th>Title</th>{% if rel.rtype == 'production' %}<th>BO</th>{% endif %}<th>Customer status</th></tr></thead>
+    <tbody>
+    {% for d in drawings %}{% set a = status[d.id] %}
+      <tr><td class="c">{{ loop.index }}</td><td>{{ d.drawing_no }}</td><td class="c"><b>{{ d.revision }}</b></td><td>{{ d.title or '' }}</td>
+        {% if rel.rtype == 'production' %}<td class="c">{{ 'BO' if d.is_bo else '' }}</td>{% endif %}
+        <td>{% if a %}<span class="status {{ 'sent' if a.status != 'rejected' else 'rejected' }}">{{ APPROVAL_LABEL[a.status] }}</span>
+              <small class="muted">{{ a.approval_date }}</small>{% else %}<span class="status pending">not approved yet</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <h3>Files ({{ files|length }})</h3>
+  <ul class="files">
+    {% for f in files %}<li><a href="{{ url_for('release_file', file_id=f.id) }}">{{ f.orig_name }}</a>
+      <span class="muted">{{ '%.2f'|format(f.size / 1048576) }} MB{% if f.audience == 'bo' %} - BO / Purchase{% endif %}</span></li>{% endfor %}
+  </ul>
+
+  {% if acks %}
+  <h3>Acknowledgments</h3>
+  <table class="grid">
+    <thead><tr><th>Department</th><th>Status</th><th>By</th><th>When</th><th>Remarks / query</th></tr></thead>
+    <tbody>
+    {% for a in acks %}
+      <tr><td>{{ a.department }}</td>
+        <td><span class="status {{ {'acknowledged':'sent','query':'rejected','pending':'pending','waiting':'withdrawn'}[a.status] }}">
+          {{ 'waiting for Production' if a.status == 'waiting' else a.status }}</span></td>
+        <td>{{ a.full_name or '' }}</td><td>{{ a.ts or '' }}</td><td>{{ a.remarks or '' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% if my_ack and my_ack.status in ('pending', 'query') and rel.status == 'released' %}
+  <h3>Your acknowledgment ({{ my_ack.department }})</h3>
+  <form method="post" action="{{ url_for('release_ack', rel_id=rel.id) }}" class="approve">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Remarks (required for a query) <textarea name="remarks" rows="2"></textarea></label>
+    <button class="btn primary" name="action" value="ack">Received and accepted</button>
+    <button class="btn danger" name="action" value="query">Raise a query</button>
+  </form>
+  {% endif %}
+
+  {% if rel.status == 'pending' %}
+    <h3>Release</h3>
+    {% if problems %}
+      <div class="flash error"><b>Customer approval missing:</b><ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>
+        Record the customer's reply on the customer transmittal first.
+        {% if rel.override_reason %}<br><b>The HoD has allowed an early release.</b>{% endif %}</div>
+    {% endif %}
+    {% if can_override %}
+      <form method="post" action="{{ url_for('release_override', rel_id=rel.id) }}" class="approve">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>HoD only: allow release before customer approval. Reason (logged and shown in red)
+          <textarea name="reason" rows="2" required minlength="10" placeholder="e.g. Long-lead BO items, advance procurement agreed with customer on phone"></textarea></label>
+        <button class="btn danger">Allow early release</button>
+      </form>
+    {% endif %}
+    {% if can_release %}
+      {% if gate_ok %}
+      <form method="post" action="{{ url_for('release_do', rel_id=rel.id) }}" class="approve">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Remarks (optional) <input name="remarks"></label>
+        <label class="check"><input type="checkbox" name="checked" value="1" required> I have checked the drawings, revisions and files.</label>
+        <button class="btn primary">Release</button>
+      </form>
+      {% endif %}
+      <form method="post" action="{{ url_for('release_reject', rel_id=rel.id) }}" style="margin-top:10px">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Return to engineer - reason <textarea name="remarks" rows="2" required></textarea></label>
+        <button class="btn danger">Return</button>
+      </form>
+    {% else %}
+      <p class="muted">Can be released by: {{ releaser_names or 'nobody yet - the admin must give release permission' }}.</p>
+    {% endif %}
+  {% endif %}
+
+  <h3>History</h3>
+  <table class="grid small">
+    <thead><tr><th>Time</th><th>By</th><th>Action</th><th>Details</th></tr></thead>
+    <tbody>{% for h in history %}<tr><td>{{ h.ts }}</td><td>{{ h.full_name or '' }}</td><td>{{ h.action }}</td><td>{{ h.details or '' }}</td></tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% endblock %}

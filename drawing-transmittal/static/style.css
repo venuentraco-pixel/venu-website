@@ -80,3 +80,9 @@ tr.inactive td { color: #9aa5b1; }
 ul.files { margin: 4px 0; padding-left: 20px; }
 ul.files li { margin: 3px 0; }
 form.approve { background: #f7f9fb; border: 1px solid #dfe4ea; border-radius: 6px; padding: 10px 16px; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 12px; border-bottom: 2px solid #dfe4ea; }
+.tabs .tab { padding: 7px 14px; border: 1px solid #dfe4ea; border-bottom: none; border-radius: 6px 6px 0 0;
+             text-decoration: none; color: #1c3d5a; background: #f5f7fa; margin-bottom: -2px; }
+.tabs .tab.active { background: #fff; border-color: #457ba5; border-bottom: 2px solid #fff; font-weight: 700; color: #457ba5; }
+details.approve summary { cursor: pointer; padding: 4px 0; }
+details.approve[open] summary { margin-bottom: 8px; }

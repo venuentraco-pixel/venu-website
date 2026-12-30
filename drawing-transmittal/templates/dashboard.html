@@ -9,8 +9,33 @@
   </section>
 {% endif %}
 
+{% set rl = release_lists() %}
+{% if rl.to_release %}
+  <section class="card">
+    <h2>Internal releases waiting for your release ({{ rl.to_release|length }})</h2>
+    <table class="grid"><thead><tr><th>Release No</th><th>Type</th><th>Project</th><th>Drawings</th><th>Prepared By</th><th>Submitted</th></tr></thead>
+    <tbody>{% for r in rl.to_release %}
+      <tr><td><a href="{{ url_for('release_view', rel_id=r.id) }}">{{ r.rel_no }}</a></td><td>{{ RTYPES[r.rtype] }}</td>
+        <td>{{ r.project }}</td><td class="c">{{ r.n_drawings }}</td><td>{{ r.creator_name }}</td><td>{{ r.created_at[:16] }}</td></tr>
+    {% endfor %}</tbody></table>
+  </section>
+{% endif %}
+
 {% if me.role in ('engineer', 'lead') %}
-  <p><a class="btn primary" href="{{ url_for('new_request') }}">+ New Transmittal</a></p>
+  <p><a class="btn primary" href="{{ url_for('new_request') }}">+ New Transmittal to Customer</a>
+     <a class="btn" href="{{ url_for('release_new') }}">+ New Internal Release</a></p>
+{% endif %}
+
+{% if rl.mine %}
+  <section class="card">
+    <h2>My internal releases</h2>
+    <table class="grid"><thead><tr><th>Release No</th><th>Type</th><th>Project</th><th>Drawings</th><th>Status</th></tr></thead>
+    <tbody>{% for r in rl.mine %}
+      <tr><td><a href="{{ url_for('release_view', rel_id=r.id) }}">{{ r.rel_no }}</a></td><td>{{ RTYPES[r.rtype] }}</td>
+        <td>{{ r.project }}</td><td class="c">{{ r.n_drawings }}</td>
+        <td><span class="status {{ 'sent' if r.status == 'released' else r.status }}">{{ r.status }}</span></td></tr>
+    {% endfor %}</tbody></table>
+  </section>
 {% endif %}
 
 <section class="card">

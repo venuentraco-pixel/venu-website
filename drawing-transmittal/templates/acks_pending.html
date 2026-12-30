@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Pending Acknowledgments{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Pending Acknowledgments ({{ rows|length }})</h2>
+  <p class="muted">Releases not yet accepted by the receiving department. Follow up on old ones before work starts on wrong or missing drawings.</p>
+  <table class="grid">
+    <thead><tr><th>Release No</th><th>Type</th><th>Project</th><th>Region</th><th>Department</th><th>Status</th><th>Days open</th><th>Query</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr><td><a href="{{ url_for('release_view', rel_id=r.id) }}">{{ r.rel_no }}</a></td><td>{{ RTYPES[r.rtype] }}</td>
+        <td>{{ r.project }}</td><td>{{ r.region }}</td><td>{{ r.department }}</td>
+        <td><span class="status {{ {'query':'rejected','pending':'pending','waiting':'withdrawn'}[r.status] }}">{{ 'waiting for Production' if r.status == 'waiting' else r.status }}</span></td>
+        <td class="c {% if r.days is not none and r.days >= 2 %}warn{% endif %}">{{ r.days if r.days is not none else '-' }}</td>
+        <td>{{ r.remarks or '' }}</td></tr>
+    {% else %}<tr><td colspan="8" class="muted">Everything is acknowledged.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

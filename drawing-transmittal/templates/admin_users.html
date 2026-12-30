@@ -6,12 +6,13 @@
   <p class="muted">Each region needs one active <b>lead</b>. Engineers see only their own transmittals.
     Leads see and approve everything from their region.</p>
   <table class="grid">
-    <thead><tr><th>Username</th><th>Name</th><th>Email</th><th>Role</th><th>Region</th><th>Mail pw saved</th><th>Active</th><th></th></tr></thead>
+    <thead><tr><th>Username</th><th>Name</th><th>Email</th><th>Role</th><th>Region / Dept</th><th>Can release</th><th>Mail pw saved</th><th>Active</th><th></th></tr></thead>
     <tbody>
     {% for u in users %}
       <tr {% if not u.active %}class="inactive"{% endif %}>
         <td>{{ u.username }}</td><td>{{ u.full_name }}</td><td>{{ u.email }}</td><td>{{ u.role }}</td>
-        <td>{{ u.region or '-' }}</td><td class="c">{% if u.role == 'lead' %}{{ 'Yes' if u.smtp_password_enc else 'No' }}{% endif %}</td>
+        <td>{{ u.department if u.role == 'dept' else (u.region or '-') }}{% if u.role == 'dept' and u.region %} ({{ u.region }}){% endif %}</td>
+        <td class="small">{{ (u.release_perms or '')|replace('production', 'Production')|replace('circulation', 'Circulation')|replace('qvs', 'QVS')|replace(',', ', ') }}</td><td class="c">{% if u.role == 'lead' %}{{ 'Yes' if u.smtp_password_enc else 'No' }}{% endif %}</td>
         <td class="c">{{ 'Yes' if u.active else 'No' }}</td>
         <td><a href="{{ url_for('admin_user_form', user_id=u.id) }}">Edit</a></td>
       </tr>

@@ -78,6 +78,23 @@
         So keep the attachment limit at 18 MB. Larger sets: split into two transmittals or share a Drive link.</p>
     </fieldset>
 
+    <fieldset><legend>Internal releases (design output door)</legend>
+      <label>Departments (comma separated). Keep <b>Production</b>, <b>Purchase</b> and <b>Projects/Sales</b>; add others as needed.
+        <input name="departments" value="{{ s.departments }}"></label>
+      <div class="row">
+        <label>App address for links in mails <input name="app_url" value="{{ s.app_url }}" placeholder="http://192.168.220.35:8080"></label>
+        <label>Max size per internal release (MB) <input name="internal_max_mb" value="{{ s.internal_max_mb }}" style="width:90px"></label>
+      </div>
+      <p class="muted">Notification mails (new release, please acknowledge, query, BO items for purchase) are sent from one
+        common mailbox, for example design@entracogroup.com, through the SMTP server above. Leave blank for no mails;
+        people then see a count badge in the app.</p>
+      <div class="row">
+        <label>Notification mailbox <input name="notify_email" value="{{ s.notify_email }}" placeholder="design@entracogroup.com"></label>
+        <label>Its password {% if s.notify_password_enc %}<small class="muted">(saved; leave blank to keep)</small>{% endif %}
+          <input name="notify_password" type="password" autocomplete="new-password"></label>
+      </div>
+    </fieldset>
+
     <fieldset><legend>Large files: Synology NAS download link</legend>
       <p class="muted">When the total size is above the email limit above, the files are uploaded to the NAS at the time of
         approval, and the mail carries a download link (with expiry) instead of attachments.

@@ -11,17 +11,30 @@
     <label>Official email <input name="email" type="email" required value="{{ user.email or '' }}"></label>
     <label>Role
       <select name="role" required>
-        {% for r in ['engineer', 'lead', 'admin'] %}<option {% if user.role == r %}selected{% endif %}>{{ r }}</option>{% endfor %}
+        {% for r, label in [('engineer', 'engineer'), ('lead', 'lead'), ('admin', 'admin'), ('dept', 'department user (production, purchase, sales ...)')] %}
+          <option value="{{ r }}" {% if user.role == r %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Department (only for department users)
+      <select name="department">
+        <option value="">-- not a department user --</option>
+        {% for d in departments %}<option {% if user.department == d %}selected{% endif %}>{{ d }}</option>{% endfor %}
       </select>
     </label>
     <label>Region
       <select name="region">
-        <option value="">-- none (admin only) --</option>
+        <option value="">-- none (admin, or department user for all regions) --</option>
         {% for r in regions %}<option {% if user.region == r %}selected{% endif %}>{{ r }}</option>{% endfor %}
       </select>
     </label>
     <label>{% if is_new %}Password (min 8){% else %}New password (leave blank to keep){% endif %}
       <input name="password" type="password" autocomplete="new-password" {% if is_new %}required{% endif %}></label>
+    <fieldset><legend>Release authority (internal releases)</legend>
+      {% set p = (user.release_perms or '').split(',') %}
+      <label class="check"><input type="checkbox" name="perm_production" value="1" {% if 'production' in p or user.perm_production == '1' %}checked{% endif %}> Can release production drawings (incl. BO items to Purchase)</label>
+      <label class="check"><input type="checkbox" name="perm_circulation" value="1" {% if 'circulation' in p or user.perm_circulation == '1' %}checked{% endif %}> Can release customer-approved drawings to all departments</label>
+      <label class="check"><input type="checkbox" name="perm_qvs" value="1" {% if 'qvs' in p or user.perm_qvs == '1' %}checked{% endif %}> Can release quantity variation sheets to Projects/Sales</label>
+    </fieldset>
     <label class="check"><input type="checkbox" name="active" value="1" {% if user.active in (1, '1') %}checked{% endif %}> Active</label>
     <button class="btn primary">Save</button>
     <a href="{{ url_for('admin_users') }}">Cancel</a>
